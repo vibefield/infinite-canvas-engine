@@ -49,8 +49,9 @@ import { type CaretAnchor, caretAnchor, heldSlots, type SelectionAnchor, type Wo
 import { createPickSource } from "../compose/pick";
 import { createDeskReflector, type DeskReflector, type DeskReflectorStats, type DeskWakes, looksOf } from "../compose/reflector";
 import { acquire, adopt, type Gpu, type GpuOptions } from "../engine/device";
-import { createKindFaults, KIND_MISSING, type KindFault } from "../faults";
-import { type CaptureBytes, type CaptureOptions, checkCapture, Ground, type GroundFrameInputs, type RenderBoundary } from "../ground";
+import { createKindFaults, faultText, KIND_MISSING, KIND_STRIKES, type KindFault } from "../faults";
+import { type CaptureBytes, type CaptureOptions, checkCapture, createHostPass, Ground, type GroundFrameInputs, type RenderBoundary } from "../ground";
+import type { HostPass, HostPassDoor, HostPassProgram, HostPassState } from "../host-pass";
 import type { KindProgram } from "../kind";
 import type { ObjectFlux, ObjectKind } from "../kinds/world";
 import { DEFAULT_GRID, type GridConfig } from "../mat/grid";
@@ -127,7 +128,10 @@ export interface DeskLayerOptions {
   readonly maxDpr?: number;
   /** Where the layer acquires its OWN device when the engine has none (`engine.compositorDevice` — then it draws with that): `navigator.gpu` unless a host hands another. */
   readonly gpu?: GPU;
-  /** Called once with the layer's OWN device, before anything submits. */
+  /**
+   * Called once with the device the layer draws with, before the layer makes or submits anything on it: its OWN when it acquired one,
+   * else the ENGINE's (`engine.compositorDevice` — shared: told it as well, never the layer's to destroy).
+   */
   readonly onDevice?: (device: GPUDevice) => void;
   /** The layer's name in the reflector roster. */
   readonly name?: string;
@@ -498,6 +502,20 @@ export interface DeskLayerHandle {
    */
   capture(opts?: CaptureOptions): Promise<ImageBitmap | undefined>;
   /**
+   * A HOST'S PASS on this desk (petition I63): made on the desk's device once the ground is here (a call before it waits for it), drawn
+   * in every frame from the next after it is ready — over every object, the live insides and the rulers, under the desk's marks and the
+   * drawer, in every target a frame or a capture draws (host-pass.ts: the program, what each target hands it, its two hazards). Made in
+   * an error scope of its own (what its `create` does before its first await): a throw, a rejection or a GPU error there REFUSES it. Its
+   * `due` joins the desk's registered wake (a host due now draws every step, one due at a time draws a frame then, one due never lets the
+   * desk sleep; `due(now).hosts` names it), and its door's `wake` draws a frame. A throw in a call of its pass, and a GPU error its
+   * `prepare` or `draw` raises (each in a validation scope of its own), is a STRIKE against it — never against a kind, whatever its name,
+   * nor the layer's `degraded`: the third makes the door `struck`, the pass leaves the frame and is disposed. Removed, the layer disposed or its device lost: disposed
+   * after the frame in flight, its door `ended`. A desk remounted is a new desk: the host asks again. A name is unique on a desk while
+   * its door stands (refused, struck and ended doors free it): a second throws, as do a program with no name or no `create`; a door asked
+   * of a desk disposed or failed is `ended` from the start.
+   */
+  hostPass(program: HostPassProgram): HostPassDoor;
+  /**
    * THE DESK'S PICK (petition I27 — a host's right-click selects the object under the pointer before it grows the menu): the object
    * at `point` (CSS px of the view, the container's top-left at 0, 0 — a pointer event's client point less the container's rect) as
    * the desk's own pick resolves it. Inside: the interaction stack's exact pick (`stack.pickAt`, through the mount context) — the one
@@ -587,9 +605,10 @@ export interface DeskLayerHandle {
    * clock (`Infinity`: never on its own) — the reflector's, the drivers' (now while one follows), a kind woken, each kind's `due`,
    * the tray's layers' let-go (`tray`, K7a over K5a) and the raster queue's waiting asks (`rasters`, K6b: now while any wait). A
    * MISSING kind (petition I24) is a row of `kinds` whatever it declares: `KIND_MISSING` (−1 — no time; it is never due, nothing of
-   * it runs), and `at` never counts it.
+   * it runs), and `at` never counts it. `hosts` (petition I63): each host's pass that stands, by its name — its own `due`, `Infinity`
+   * while it is made or says none; a door refused, struck or ended is no row.
    */
-  due(now: number): { readonly at: number; readonly reflector: number; readonly drivers: number; readonly following: readonly string[]; readonly woken: readonly string[]; readonly kinds: Readonly<Record<string, number>>; readonly tray: number; readonly rasters: number };
+  due(now: number): { readonly at: number; readonly reflector: number; readonly drivers: number; readonly following: readonly string[]; readonly woken: readonly string[]; readonly kinds: Readonly<Record<string, number>>; readonly hosts: Readonly<Record<string, number>>; readonly tray: number; readonly rasters: number };
   geometryOf(e: Entity): unknown | undefined;
   fluxOf(e: Entity): ObjectFlux | undefined;
   lastInputs(): GroundFrameInputs | null;
@@ -726,6 +745,20 @@ function holdOf(hold: HoldOptions | undefined): { readonly reserves: HoldReserve
   return { reserves: top === undefined && band === undefined ? undefined : { top: top ?? HOLD.top, band: band ?? HOLD.band }, travelMs: hostNumber("hold.travelMs", hold?.travelMs) };
 }
 
+/**
+ * A HOST'S PASS as its desk keeps it (petition I63): its program and name, its state, its pass once made, the strikes it has taken, who
+ * hears its door — and whether its create was asked (once, the ground here).
+ */
+interface HostDoorState {
+  readonly name: string;
+  readonly program: HostPassProgram;
+  state: HostPassState;
+  pass: HostPass | null;
+  strikes: number;
+  asked: boolean;
+  readonly heard: Set<(state: HostPassState, reason?: string) => void>;
+}
+
 export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
   return (ctx) => {
     // THE MOUNT'S COST (petition I25): the boot's milestones, ms from here
@@ -775,7 +808,115 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
      */
     const unstruck: { readonly kind: string; readonly call: string; readonly err: unknown }[] = [];
     const strikeLater = (kind: string, call: string, err: unknown): void => { unstruck.push({ kind, call, err }); };
-    const strikeNow = (): void => { for (const u of unstruck.splice(0)) faults.strike(u.kind, u.call, u.err); };
+    const strikeNow = (): void => {
+      for (const u of unstruck.splice(0)) faults.strike(u.kind, u.call, u.err);
+      for (const u of hostUnstruck.splice(0)) { const d = hostDoors.find((h) => h.name === u.name); if (d !== undefined) strikeHost(d, u.call, u.err); }
+    };
+
+    // THE HOSTS' PASSES (petition I63, host-pass.ts): each door in registration order while it stands — a door leaves the list when it
+    // ends (refused, struck, ended), so its name is free again. The ground draws the passes that are ready (`Ground.hosts`, set between
+    // frames by `seatHosts`); a door removed INSIDE a frame (from a host's own call, or a capture's) leaves after it (`letGoAfter`)
+    const hostDoors: HostDoorState[] = [];
+    /** Inside a frame — the flush's render, a capture's encoding: a pass is never disposed in one (`HostPassDoor.remove`). */
+    let inFrame = false;
+    const letGoAfter: HostDoorState[] = [];
+    /** A host's throws and GPU errors (the ground's `RenderBoundary.host`), struck once their frame is done, with the kinds'. */
+    const hostUnstruck: { readonly name: string; readonly call: string; readonly err: unknown }[] = [];
+    /** The ground's hosts made again from the doors that stand ready, in registration order — between frames. */
+    const seatHosts = (): void => {
+      const g = ground;
+      if (g === null) return;
+      g.hosts.length = 0;
+      for (const d of hostDoors) if (d.state === "ready" && d.pass !== null) g.hosts.push({ name: d.name, pass: d.pass });
+    };
+    /** A door's move, told to whoever hears it (a listener's throw said and contained: the desk goes on); an end takes it off the list. */
+    const moveHost = (d: HostDoorState, state: HostPassState, reason?: string): void => {
+      d.state = state;
+      if (state !== "pending" && state !== "ready") { const i = hostDoors.indexOf(d); if (i >= 0) hostDoors.splice(i, 1); }
+      for (const l of [...d.heard]) {
+        try { l(state, reason); } catch (err) { console.error(`[ice] desk: a listener of the host pass "${d.name}" threw — the desk goes on`, err); }
+      }
+    };
+    /** A host's pass let go — the host's own code: a throw there is said and never stops the rest. */
+    const disposeHost = (d: HostDoorState): void => {
+      const p = d.pass;
+      d.pass = null;
+      if (p === null) return;
+      try { p.dispose(); } catch (err) { console.error(`[ice] desk: the host pass "${d.name}" threw in its dispose`, err); }
+    };
+    /** Out of the frame and disposed — after the frame in flight, never inside one. */
+    const retireHost = (d: HostDoorState): void => {
+      if (inFrame) { letGoAfter.push(d); return; }
+      seatHosts();
+      disposeHost(d);
+    };
+    /** What a frame left to let go (a door removed inside it). */
+    const letGoNow = (): void => {
+      if (letGoAfter.length === 0) return;
+      seatHosts();
+      for (const d of letGoAfter.splice(0)) disposeHost(d);
+    };
+    /** A door ENDED — removed, the layer disposed, its device lost: told why, its pass retired. A door already over: nothing. */
+    const endHost = (d: HostDoorState, reason: string): void => {
+      if (d.state !== "pending" && d.state !== "ready") return;
+      moveHost(d, "ended", reason);
+      retireHost(d);
+    };
+    /** Every door standing, ended (the layer's end): why, the layer's status message or the caller's word. */
+    const endHosts = (reason: string): void => { for (const d of [...hostDoors]) endHost(d, reason); };
+    /**
+     * One STRIKE against a host's pass (petition I63 — a kind's ladder, `KIND_STRIKES`; never a kind's strike): said on the console, and
+     * the third makes its door `struck` — its pass out of the frame and disposed, said once — and the desk draws a frame without it.
+     */
+    const strikeHost = (d: HostDoorState, call: string, err: unknown): void => {
+      if (d.state !== "ready") return;
+      d.strikes += 1;
+      if (d.strikes < KIND_STRIKES) {
+        console.warn(`[ice] desk: the host pass "${d.name}" threw in its \`${call}\` — strike ${d.strikes} of ${KIND_STRIKES}; the frame goes on without it`, err);
+        return;
+      }
+      const reason = `its \`${call}\` threw (strike ${d.strikes} of ${KIND_STRIKES}): ${faultText(err)}`;
+      console.error(`[ice] desk: the host pass "${d.name}" is STRUCK — ${reason}. Nothing of it is drawn or called again (petition I63).`);
+      moveHost(d, "struck", reason);
+      retireHost(d);
+      compose.wake("host");
+    };
+    /** When the hosts' passes next need a frame: each one's `due` (absent: never on its own), asked as a kind's is — a throw a strike, never due. */
+    const hostsDue = (now: number): number => {
+      let t = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < hostDoors.length; i++) {
+        const d = hostDoors[i] as HostDoorState;
+        const at = hostDue(d, now);
+        if (hostDoors[i] !== d) i -= 1;   // (struck asking: off the list)
+        else if (at < t) t = at;
+      }
+      return t;
+    };
+    /** One door's `due` (`Infinity` while it is made, or says none) — a throw a strike, never due. */
+    const hostDue = (d: HostDoorState, now: number): number => {
+      if (d.state !== "ready" || d.pass?.due === undefined) return Number.POSITIVE_INFINITY;
+      try { return d.pass.due(now); } catch (err) { strikeHost(d, "due", err); return Number.POSITIVE_INFINITY; }
+    };
+    /** A door's pass made (petition I63 — `createHostPass`, its own error scope) on the ground in hand, once: `ready` and drawn from the next frame, or `refused`. */
+    const makeHost = (d: HostDoorState): void => {
+      const g = ground;
+      if (g === null || d.asked) return;
+      d.asked = true;
+      void createHostPass(g.device, g.surface.format, g.mat, d.program).then((made) => {
+        if ("refused" in made) {
+          if (d.state !== "pending") return;
+          console.error(`[ice] desk: the host pass "${d.name}" is ${made.refused} — the desk draws on without it (petition I63).`);
+          moveHost(d, "refused", made.refused);
+          return;
+        }
+        // removed, or the desk ended, while it was made: let go of it at once
+        if (d.state !== "pending" || ground !== g) { d.pass = made.pass; disposeHost(d); return; }
+        d.pass = made.pass;
+        moveHost(d, "ready");
+        seatHosts();
+        compose.wake("host");
+      });
+    };
     /** The ground's boundary (made with the ground) — its GPU scopes the slot's, each kind's own until `kindScopesUntil` frames are drawn after a slot's caught an error no one kind owns. */
     let renderBoundary: RenderBoundary | undefined;
     let kindScopesUntil = 0;
@@ -1047,8 +1188,11 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       if (typeof queue?.onSubmittedWorkDone !== "function") return;
       queue.onSubmittedWorkDone().then(() => { boot.presented ??= performance.now() - mountedAt; }, () => {});
     };
+    /** The flush's clock (`performance.now()` at its start — the ONE clock the kinds are ticked on): what the hosts' passes are told (petition I63). */
+    let flushNow = 0;
     const compose = createDeskReflector({
       onFrame: () => { publish(); publishTray(); firstFrame(); },
+      now: () => flushNow,
       world, builder, kinds: objectKinds, ambient, faults,
       ground: () => ground,
       attach: { resize: (w, h) => { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } } },
@@ -1170,9 +1314,14 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         // remade in this build (`remake`), so no frame draws a record whose ink moved under it
         if (rasters.size > 0) rasters.drain();
         if (want) compose.wake("ink");
+        // a host's pass due now draws this frame (petition I63) — asked as a kind's `due` is, after the kinds' ticks
+        if (hostDoors.length > 0 && hostsDue(now) <= now) compose.wake("host");
         compose.restless(restless);
         moving = want;   // D3w: a kind's own motion (a print in the air) keeps the desk from reading quiet between its frames
-        inner.flush(w);
+        flushNow = now;   // the clock the hosts' passes are told this frame (`HostFrame.now`)
+        inFrame = true;
+        try { inner.flush(w); } finally { inFrame = false; }
+        letGoNow();   // a host's pass removed inside the frame: let go now that it is drawn
         editor.follow();
         keepsThrew.clear();
         evictThrew.clear();
@@ -1215,6 +1364,8 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       const tray = ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY;
       if (tray < t) t = tray;
       if (rasters.size > 0) t = now;
+      // the hosts' passes (petition I63): each one's own `due` — now while it moves, a later time, or never until its door's `wake`
+      if (hostDoors.length > 0) { const h = hostsDue(now); if (h < t) t = h; }
       return t;
     };
     const stopWake = frame?.wakeWhen("desk", deskDue);
@@ -1308,6 +1459,8 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     const endLayer = (): void => {
       if (ended) return;
       ended = true;
+      // the hosts' passes first, on the ground they draw in (petition I63): each disposed, its door ended with why the layer is over
+      endHosts(status.message ?? "the desk ended");
       const g = ground;
       ground = null;
       g?.dispose();
@@ -1344,6 +1497,12 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
           // is the kind's
           const boundary: RenderBoundary = {
             threw: strikeLater,
+            // a host's pass (petition I63) through a call of its own: its strikes are its door's, never a kind's — struck once its frame
+            // is done; a GPU error answered after the frame wakes a sleeping desk for it, as a kind's does
+            host: (name, call, err) => {
+              hostUnstruck.push({ name, call, err });
+              if (!inFrame) frame?.wake("desk:host");
+            },
             scopes: "slot",
             device: g.device,
             gpu: (kind, error) => {
@@ -1371,8 +1530,14 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
           ground = made;
           if (status.state === "pending") setStatus({ state: "ready" });   // an error while it booted keeps its word
           compose.ready();
+          // the hosts' passes asked before the ground was here (petition I63): made now, in registration order
+          for (const d of hostDoors) makeHost(d);
         });
-    booted.catch((e: unknown) => { if (!disposed) fail("no desk — the adapter, the device or the pipelines were refused", e); });
+    booted.catch((e: unknown) => {
+      if (disposed) return;
+      fail("no desk — the adapter, the device or the pipelines were refused", e);
+      endHosts(status.message ?? "no desk");   // (petition I63: a host's pass asked of a desk that never came is ended with its reason)
+    });
 
     const setGrid = (next: GridConfig): void => { grid = next; if (ground !== null) ground.grid = next; compose.configureGrid(next); };
 
@@ -1396,7 +1561,12 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         const g = ground;
         const inputs = compose.lastInputs();   // the most recent frame when its turn comes
         if (disposed || ended || g === null || status.state !== "ready" || inputs === null) return undefined;
-        const bytes = await g.capture(inputs, opts);
+        // its encoding is a frame to the hosts' passes (petition I63): one removed inside it is let go after it
+        let shot: Promise<CaptureBytes | undefined>;
+        inFrame = true;
+        try { shot = g.capture(inputs, opts); } finally { inFrame = false; }
+        letGoNow();
+        const bytes = await shot;
         return bytes === undefined ? undefined : await bitmapOf(bytes);
       }).finally(() => { if (capturing?.promise === run) capturing = null; });
       capturing = { key, inputs: asked, promise: run };
@@ -1422,10 +1592,35 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       return { entity: hit.entity, type, canvas: frameParent(world) ?? NO_ENTITY, part: hit.part };
     };
 
+    // A HOST'S PASS (petition I63): its door — the program checked at the call, its pass made once the ground is here
+    const hostPass = (program: HostPassProgram): HostPassDoor => {
+      const name = program?.name;
+      if (typeof name !== "string" || name.length === 0) throw new Error("[ice] desk: hostPass — the program needs a name: its pipeline's label is `host/<name>`, its faults are said under it");
+      if (typeof program.create !== "function") throw new Error(`[ice] desk: hostPass — the program "${name}" has no \`create\``);
+      if (hostDoors.some((d) => d.name === name)) throw new Error(`[ice] desk: hostPass — a host pass named "${name}" stands on this desk: a name is unique on a desk while its door stands`);
+      const d: HostDoorState = { name, program, state: "pending", pass: null, strikes: 0, asked: false, heard: new Set() };
+      const door: HostPassDoor = {
+        status: () => d.state,
+        onStatus(listener) { d.heard.add(listener); return () => { d.heard.delete(listener); }; },
+        wake() { if (d.state === "ready") compose.wake("host"); },
+        remove() {
+          const drawn = d.state === "ready";
+          endHost(d, "removed");
+          if (drawn) compose.wake("host");   // a frame without it
+        },
+      };
+      // a desk over (disposed, ended, failed): the door is over from the start
+      if (disposed || ended || status.state === "failed") { d.state = "ended"; return door; }
+      hostDoors.push(d);
+      makeHost(d);
+      return door;
+    };
+
     return {
       reflector,
       cursors,
       canvas,
+      hostPass,
       available: () => ground !== null && (status.state === "ready" || status.state === "degraded"),
       status: () => status,
       onStatus(listener) { statusHeard.add(listener); return () => { statusHeard.delete(listener); }; },
@@ -1523,7 +1718,10 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         // the drivers with something to follow NOW (their `idle` asked — a rig's question, never the loop's)
         const busy: string[] = [];
         for (const [type, d] of drivers) if (d.idle?.() !== true) busy.push(type);
-        return { at: deskDue(now), reflector: compose.due(now), drivers: following ? now : Number.POSITIVE_INFINITY, following: busy, woken: [...woken], kinds, tray: ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY, rasters: rasters.size > 0 ? now : Number.POSITIVE_INFINITY };
+        // each host's pass that stands, by its name (petition I63): its own `due` — `Infinity` while it is made, or says none
+        const hosts: Record<string, number> = {};
+        for (const d of [...hostDoors]) { const at = hostDue(d, now); if (hostDoors.includes(d)) hosts[d.name] = at; }
+        return { at: deskDue(now), reflector: compose.due(now), drivers: following ? now : Number.POSITIVE_INFINITY, following: busy, woken: [...woken], kinds, hosts, tray: ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY, rasters: rasters.size > 0 ? now : Number.POSITIVE_INFINITY };
       },
       geometryOf: (e) => builder.geometryOf(e),
       fluxOf: (e) => builder.fluxOf(e),
@@ -1533,7 +1731,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         if (compose.dirty() || woken.size > 0) return true;
         const now = performance.now();
         for (const local of locals.values()) if (local.tick !== undefined && dueOf(local, now) <= now) return true;
-        return false;
+        return hostDoors.length > 0 && hostsDue(now) <= now;   // …and a host's pass still moving (petition I63)
       },
       builder,
       local: (name) => locals.get(name),
@@ -1606,6 +1804,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       },
       dispose() {
         disposed = true;
+        endHosts("the desk was disposed");   // the hosts' passes (petition I63), before the ground they draw in
         stopWake?.();
         stopText?.();
         stopHand?.();

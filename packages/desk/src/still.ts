@@ -23,6 +23,8 @@
 // what each object's DOM half lends from them), ticked once at the still's clock before the frame is made — so a kind's
 // WRITING shows in its still as the product draws it. ICE ships no text raster for Node (the browser's is a Canvas 2D,
 // `inkRaster`): the caller lends its own.
+// Petition I63 — and a caller's HOST PASSES (`hostPasses`): made on the still's device as a desk layer makes them, drawn over the
+// still's objects through the same encoding, let go with the still — so a host's own drawing has stills of its own.
 // Everything made for it — the passes, the mat, the still, the readback, the engine and its document — is released before the
 // promise settles, whatever it settles with.
 
@@ -31,7 +33,8 @@ import { blueNoise } from "./assets/blue-noise.gen";
 import { createDeskBuilder, type DeskBuilder } from "./compose/builder";
 import { worldChildren } from "./compose/children";
 import { looksOf } from "./compose/reflector";
-import { type CaptureBytes, captureFrame, createSlotSet, type GroundFrameInputs, type SlotSet, SlotPool } from "./ground";
+import { type CaptureBytes, captureFrame, createHostPass, createSlotSet, type GroundFrameInputs, type SlotSet, SlotPool } from "./ground";
+import type { HostPass, HostPassProgram } from "./host-pass";
 import type { KindProgram } from "./kind";
 import type { KindLocal, ObjectFlux, ObjectKind } from "./kinds/world";
 import { createServices, type Lent } from "./kit/services";
@@ -170,6 +173,14 @@ export interface StillOptions {
    * first take presents the bytes through the product's path.
    */
   readonly services?: readonly Lent[];
+  /**
+   * A HOST'S PASSES drawn in the still (petition I63 — `HostPassProgram`, the programs a desk layer's `hostPass` takes): each made on the
+   * still's device and format with its root mat, in an error scope of its own (a refusal rejects the still with its reason), drawn over
+   * the still's objects in the order given — the `capture` target, the still's clock (0), its view, `frameOf` its objects' frames as the
+   * builder drew them (world units) — and disposed with the still. Names unique; a program with no name or no `create` throws at the call.
+   * So a host's own drawing has its stills (its catalog, its goldens) through this door alone.
+   */
+  readonly hostPasses?: readonly HostPassProgram[];
 }
 
 /** One still: `width` × `height` device px, rows top-down and tightly packed, four bytes a pixel in RGBA order, alpha as drawn. */
@@ -254,6 +265,11 @@ export function createStill(opts: StillOptions): Promise<Still> {
   if (opts.services !== undefined && (!Array.isArray(opts.services) || !opts.services.every((s) => typeof s?.key?.name === "string"))) {
     throw new Error("createStill: `services` must be a list of lent services — `service(key, value)` entries, as `deskLayer({ services })` takes");
   }
+  const hosts = opts.hostPasses ?? [];
+  if (!Array.isArray(hosts) || !hosts.every((h) => typeof h?.name === "string" && h.name.length > 0 && typeof h.create === "function")) {
+    throw new Error("createStill: `hostPasses` must be a list of host pass programs — each a `name` and a `create`, as `DeskLayerHandle.hostPass` takes");
+  }
+  if (new Set(hosts.map((h) => h.name)).size !== hosts.length) throw new Error("createStill: two host passes share a name — a name is unique on a desk");
   const plan: StillPlan = { width, height, dpr, kinds, theme, palette: opts.palette ?? STILL_PALETTE, cam };
   return inTurn(opts.device, () => drawStill(opts, plan));
 }
@@ -276,11 +292,19 @@ async function drawStill(opts: StillOptions, plan: StillPlan): Promise<Still> {
   let engine: CanvasEngine | undefined;
   let builder: DeskBuilder | undefined;
   const locals = new Map<string, KindLocal>();
+  const hosts: { readonly name: string; readonly pass: HostPass }[] = [];
   try {
     // a kind that could not be made draws nothing of its own: a still of it is no proof of it
     const refused = desk.root.faults?.[0];
     if (refused !== undefined) throw new Error(`createStill: the kind "${refused.kind}" was ${refused.reason}`);
     if (unattributed !== null) throw new Error(`createStill: a GPU error while the kinds were made, no kind's alone — ${gpuError(unattributed)}`);
+    // THE HOSTS' PASSES (petition I63): each made on the still's device, its format and its root mat, in an error scope of its own —
+    // one refused rejects the still with its reason, as a kind does
+    for (const program of opts.hostPasses ?? []) {
+      const made = await createHostPass(device, format, desk.mat, program);
+      if ("refused" in made) throw new Error(`createStill: the host pass "${program.name}" was ${made.refused}`);
+      hosts.push({ name: program.name, pass: made.pass });
+    }
     const theme = themeFrom(plan.theme, plan.palette);
     const looks = looksOf(plan.kinds, plan.palette, theme);
     // the world: the object types registered, a document open, the still's viewport and camera (after the document — opening one
@@ -330,8 +354,10 @@ async function drawStill(opts: StillOptions, plan: StillPlan): Promise<Still> {
       ...(built.light !== undefined ? { light: built.light } : {}),
       ...(built.outgoing !== undefined ? { outgoing: built.outgoing } : {}),
       theme,
+      // what a host's pass is told beyond the view (petition I63): the still's clock, its objects' frames as the builder drew them
+      host: { now: 0, frameOf: (e) => b.markFrameOf(e as Entity) },
     };
-    const passes = { root: desk.root, pool: desk.pool, grid: built.grid, marks: null, hold: null, tray: null, traySlots: null };
+    const passes = { root: desk.root, pool: desk.pool, grid: built.grid, marks: null, hold: null, tray: null, traySlots: null, hosts };
     pushScopes(device);
     let shot: CaptureBytes | undefined;
     let threw: { readonly err: unknown } | null = null;
@@ -355,6 +381,10 @@ async function drawStill(opts: StillOptions, plan: StillPlan): Promise<Still> {
     }
     return { width: shot.width, height: shot.height, rgba, dispose() {} };
   } finally {
+    // the hosts' passes first (petition I63) — the host's own code: a throw in a dispose is said, and the rest let go
+    for (const h of hosts.reverse()) {
+      try { h.pass.dispose(); } catch (err) { console.error(`createStill: the host pass "${h.name}" threw in its dispose`, err); }
+    }
     for (const local of locals.values()) local.dispose?.();
     builder?.dispose();
     engine?.dispose();

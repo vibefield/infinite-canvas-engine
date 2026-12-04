@@ -222,7 +222,7 @@ describe("the capture's GPU half (I23)", () => {
     const seen: string[] = [];
     const t = instrumented();
     const ground = await Ground.create({ device: t.device, surface: fakeSurface(2400, 1600), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds: [recording("thing", seen)] });
-    const c = await captureFrame(t.device, { root: ground.root, pool: ground.pool, grid: ground.grid, marks: null, hold: null, tray: null, traySlots: null }, "rgba8unorm", rest, { stamp: null, stats: null, copies: 0 }, { scale: 0.25 });
+    const c = await captureFrame(t.device, { root: ground.root, pool: ground.pool, grid: ground.grid, marks: null, hold: null, tray: null, traySlots: null, hosts: [] }, "rgba8unorm", rest, { stamp: null, stats: null, copies: 0 }, { scale: 0.25 });
     expect(c).toMatchObject({ width: 600, height: 400, format: "rgba8unorm" });
     expect(seen).toEqual(["capture:3@0.5"]);
     ground.dispose();

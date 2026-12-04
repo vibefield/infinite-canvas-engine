@@ -6,10 +6,13 @@
 // its pass paints that rect, so the still shows the kind's pixels exactly where the camera and the dpr put the object, the mat's
 // everywhere else. Then: everything made for the still is released before its promise settles (the memory ledger at zero — on every
 // path out: a kind refused at create, a stage that throws), a malformed option throws at the call, and two stills asked together on
-// one device are drawn in turn. A kind's own SHADING is Dawn's: the desk clock's still (examples/desk-clock, `pnpm still`).
+// one device are drawn in turn. A kind's own SHADING is Dawn's: the desk clock's still (examples/desk-clock, `pnpm still`). And a
+// host's passes in a still (petition I63, `hostPasses`): where their draws land, over the kinds, made and let go with the still.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { defineWidget, p } from "@ice/core";
+import { defineWidget, type Entity, p } from "@ice/core";
 import { instrumentMemory } from "../src/gpu-memory";
+import type { HostFrame, HostPassProgram } from "../src/host-pass";
+import type { MarkFrame } from "../src/marks/layout";
 import { createStill, kindPalette, STILL_PALETTE, type StillOptions, type StillStage } from "../src/index";
 import type { KindPass } from "../src/kind";
 import type { KindLocal, ObjectKind, ObjectRect } from "../src/kinds/world";
@@ -377,5 +380,94 @@ describe("createStill({ services }) — a still that draws a kind's writing (pet
     const gpu = writeDevice();
     const Writer = writer([]);
     expect(() => createStill({ device: gpu.device, format: "rgba8unorm", size: { width: 8, height: 8 }, dpr: 1, objects: [Writer], stage: () => {}, services: [{ text: fakeRaster() }] as never })).toThrow("createStill: `services` must be a list of lent services");
+  });
+});
+
+// A HOST'S PASS in a still (petition I63 — `StillOptions.hostPasses`): what a host's pass paints, where its draws land — a band over the
+// object's top half, under the pipeline `host/band` — over the stub kind's paint; told the still's frame; made, refused and let go as the
+// still makes, refuses and lets go a kind.
+const HOST: Paint = [250, 200, 20, 255];
+const HOST_PIPELINE = "host/band";
+
+/**
+ * A host that paints the top half of `entity`'s frame as the builder drew it (world units, through its frame's view), and keeps a buffer of
+ * its own; each frame it is handed is recorded with the entity's frame it was told THEN (the frame's `frameOf` is the frame's alone).
+ */
+function bandHost(name: string, entity: () => Entity | undefined, seen: { readonly frame: HostFrame; readonly of: MarkFrame | undefined }[], create?: "throw"): HostPassProgram {
+  return {
+    name,
+    create: async (device) => {
+      if (create === "throw") throw new Error(`${name}: its create throws on purpose`);
+      const pipeline = device.createRenderPipeline({ label: HOST_PIPELINE } as GPURenderPipelineDescriptor);
+      const buffer = device.createBuffer({ label: `${name}/rows`, size: 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      let rect: readonly [number, number, number, number] | null = null;
+      return {
+        prepare(_encoder, frame) {
+          const e = entity();
+          const f = e === undefined ? undefined : frame.frameOf(e);
+          seen.push({ frame, of: f });
+          if (f === undefined) { rect = null; return 0; }
+          const { camX, camY, zoom, dpr } = frame.view;
+          const k = zoom * dpr;
+          rect = [Math.round((f.cx - f.hx - camX) * k), Math.round((f.cy - f.hy - camY) * k), Math.round(2 * f.hx * k), Math.round(f.hy * k)];
+          return 1;
+        },
+        draw(pass) {
+          if (rect === null) return;
+          pass.setPipeline(pipeline);
+          pass.setScissorRect(...rect);
+          pass.draw(6);
+        },
+        dispose: () => buffer.destroy(),
+      };
+    },
+  };
+}
+
+describe("createStill({ hostPasses }) — a host's own drawing in a still (petition I63)", () => {
+  const undo: (() => void)[] = [];
+  beforeAll(() => { undo.push(installGpuFlags()); });
+  afterAll(() => { for (const u of undo.splice(0)) u(); });
+
+  it("drawn over the still's objects: its paint where it draws, the kind's beneath elsewhere — told the capture target, the still's clock and view and its objects' frames; let go with the still", async () => {
+    const gpu = device();
+    gpu.paints.set(HOST_PIPELINE, HOST);
+    const Stub = stubObject();
+    let e: Entity | undefined;
+    const seen: { readonly frame: HostFrame; readonly of: MarkFrame | undefined }[] = [];
+    const still = await createStill({
+      device: gpu.device, format: "bgra8unorm", size: { width: 40, height: 30 }, dpr: 2, objects: [Stub],
+      hostPasses: [bandHost("band", () => e, seen)],
+      stage: ({ engine }) => { e = engine.ops.spawnWidget(Stub.type, { x: -6, y: -4, w: 12, h: 8, undoable: false }); },
+    });
+    // the object's CSS rect [14, 26] × [11, 19] × dpr 2: the host's band over its top half, the kind's paint under the rest
+    let hostMisses = 0;
+    for (let y = 22; y < 30; y++) for (let x = 28; x < 52; x++) if ([...still.rgba.subarray((y * 80 + x) * 4, (y * 80 + x) * 4 + 4)].join() !== HOST.join()) hostMisses += 1;
+    expect(hostMisses).toBe(0);
+    expect([...still.rgba.subarray((34 * 80 + 40) * 4, (34 * 80 + 40) * 4 + 4)]).toEqual([...STUB]);
+    expect([...still.rgba.subarray((5 * 80 + 5) * 4, (5 * 80 + 5) * 4 + 4)]).toEqual([...MAT]);
+    expect(seen.map(({ frame: f }) => ({ target: f.target, now: f.now, view: f.view, size: f.size, capture: f.capture }))).toEqual([
+      { target: "capture", now: 0, view: { camX: -20, camY: -15, zoom: 1, width: 40, height: 30, dpr: 2 }, size: { w: 80, h: 60 }, capture: { marks: true } },
+    ]);
+    expect(seen[0]?.of).toEqual({ cx: 0, cy: 0, hx: 6, hy: 4, angle: 0, r: 0 });
+    expect(gpu.ledger.read()).toMatchObject({ total: 0, textures: 0, buffers: 0 });
+  });
+
+  it("a host refused at create is no still of it: the promise rejects naming it and why, everything released", async () => {
+    const gpu = device();
+    const Stub = stubObject();
+    await expect(createStill({ device: gpu.device, format: "rgba8unorm", size: { width: 16, height: 16 }, dpr: 1, objects: [Stub], hostPasses: [bandHost("broken", () => undefined, [], "throw")], stage: () => {} }))
+      .rejects.toThrow('createStill: the host pass "broken" was refused at create — broken: its create throws on purpose');
+    expect(gpu.ledger.read()).toMatchObject({ total: 0, textures: 0, buffers: 0 });
+  });
+
+  it("a malformed `hostPasses` throws at the call: a program with no name or no `create`, two of one name", () => {
+    const gpu = device();
+    const Stub = stubObject();
+    const ok: StillOptions = { device: gpu.device, format: "rgba8unorm", size: { width: 16, height: 16 }, dpr: 1, objects: [Stub], stage: () => {} };
+    const host = bandHost("band", () => undefined, []);
+    expect(() => createStill({ ...ok, hostPasses: [{ ...host, name: "" }] })).toThrow("createStill: `hostPasses` must be a list of host pass programs");
+    expect(() => createStill({ ...ok, hostPasses: [{ name: "band" } as HostPassProgram] })).toThrow("createStill: `hostPasses` must be a list of host pass programs");
+    expect(() => createStill({ ...ok, hostPasses: [host, host] })).toThrow("createStill: two host passes share a name");
   });
 });

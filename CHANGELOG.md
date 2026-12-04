@@ -6,6 +6,48 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
+**A host's own drawing inside the desk's frame (petition I63).** A host that drew over the desk did it on a canvas of its own
+laid over the desk's: a frame late on the camera, blind to the mat's light, over the desk's marks and drawer. Now it hands the
+desk a program and is drawn in the desk's own frame — over every object, the live insides and the rulers, under the marks and the
+drawer — in every target a frame or a capture draws, woken and paced by its own `due`, and watched as a kind is. Nothing changes
+for a desk with no host's pass; `### Changed` says what a caller of 0.23.0 that builds a frame or a boundary by hand notices.
+
+### Added
+
+<!-- petition I63 — a host's pass: a host's own drawing inside the desk's frame (2026-12-03; VibeField) -->
+- **A HOST'S PASS — `DeskLayerHandle.hostPass(program)` and its door; `HostPassProgram`, `HostFrame`, `HostPass`, `HostPassState`,
+  `HostPassDoor` (`@vibecook/ice/desk`)** (petition I63). The program (`{ name, create(device, format, mat) }`) is made on the
+  desk's device and format with the root slot's mat, in an error scope of its own (a throw, a rejection or a GPU error there
+  refuses it), once the ground is here. Its pass is asked per target — `frame`, the held `copy` (its stamp joined with the host's
+  `copyStamp`) and `hand`, a `capture` — to `prepare(encoder, frame)` before the target's pass and `draw(pass)` into it, after the
+  slots and before the marks; `HostFrame` carries the target, the clock, THIS target's view and size, the light, the theme, the marks
+  laid over it, a capture's word on the marks (`capture.marks`), the hand and `frameOf(entity)` (an object's silhouette as drawn,
+  world units — the root desk's objects; the object in hand answers `undefined`, a known limit). Its `due(now)` joins the desk's
+  registered wake and its door's `wake()` draws a frame (`desk:host`), so a still host costs nothing at rest and a moving one paces
+  itself; `due(now).hosts` names each host's due. Every call is inside the kind boundary, through the boundary's own call for hosts
+  (`RenderBoundary.host`), and its `prepare` and `draw` each in a GPU validation scope of their own: a throw or a GPU error is a
+  strike against the host — never a kind's, whatever the names, never the layer's `degraded` — and the third makes its door
+  `struck`. Removed, the layer disposed or its device lost: disposed after the frame in flight, its door `ended`.
+  `packages/desk/test/host-pass.test.ts`, `host-pass-door.test.ts`; Dawn: `host-pass.dawn.test.ts`.
+- **`StillOptions.hostPasses`** (petition I63): `createStill` draws a host's passes over its objects (the `capture` target, `now`
+  0), made in their own error scopes (a refusal rejects the still with its reason) and let go with it — a host's own stills through
+  the published door. `createHostPass(device, format, mat, program)`, the scoped create the layer and the still share.
+- **`frameOnScreen` and `selectionGeometry` exported** (petition I63): a world frame under a camera, and where the selection's
+  pencil stands — what a host draws beside the marks with, instead of copies of their numbers.
+- `GroundFrameInputs.host` (the clock, the hand, `frameOf` — the reflector's; opaque to the ground), `DeskReflectorOptions.now`
+  (the clock the layer ticks its kinds on), `DeskWakes.host`, `DeskBuilder.markFrameOf(e)`.
+
+### Changed
+
+<!-- petition I63 — what a caller of 0.23.0 notices (2026-12-03; VibeField) -->
+- **`FramePasses` gains a required `hosts`** (`readonly { name, pass }[]`, registration order — `Ground.hosts`; petition I63). A
+  caller that builds the passes by hand for `encodeFrame` or `captureFrame` (the oracle's shape) passes `hosts: []`.
+- **`RenderBoundary` gains a required `host(name, call, err)`** (petition I63): a host that hands `Ground.create` a boundary of its
+  own adds it — what a host's pass threw, or a GPU error its scope caught, said apart from the kinds' `threw`.
+- **`DeskLayerHandle.due(now)` gains `hosts`**, and **`encodeFrame` and `renderHeldFrame` gain trailing parameters** —
+  `encodeFrame(…, target?, capture?)`, `renderHeldFrame(…, label?, hosts?, capture?)` — defaulted, so a call of 0.23.0 draws as
+  before. **`DeskWakes` gains `host`**; a host that reads `wakes()` whole sees the new key at 0.
+
 ## [0.23.0] — 2026-11-26
 
 **The desk has a pen (petition I59), and its ink is edited (petition I60), released on `latest`.** The handwriting is no

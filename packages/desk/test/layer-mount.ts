@@ -24,11 +24,23 @@ export interface LayerMount {
   dispose(): void;
 }
 
-export async function mountLayer(objects: readonly WidgetType[], view: { readonly w: number; readonly h: number; readonly dpr: number } = { w: 1200, h: 800, dpr: 1 }): Promise<LayerMount> {
+/** A mount's own device and moment (petition I63's units): the device's loss, a shader it refuses, a word to the handle before its boot. */
+export interface MountOptions {
+  /** The device's `lost` — a test resolves it to lose the device (absent: never lost). */
+  readonly lost?: Promise<GPUDeviceLostInfo>;
+  /** A shader the device refuses (fake-gpu.ts `FakeDeviceOptions.refuse`). */
+  readonly refuse?: (code: string) => string | undefined;
+  /** Told the handle as the layer is made, before its device and its passes arrive. */
+  readonly mounted?: (handle: DeskLayerHandle) => void;
+  /** The device tells the layer the errors no scope caught (its `uncapturederror` listeners — the layer's `degraded`); absent, nobody hears them. */
+  readonly uncaptured?: boolean;
+}
+
+export async function mountLayer(objects: readonly WidgetType[], view: { readonly w: number; readonly h: number; readonly dpr: number } = { w: 1200, h: 800, dpr: 1 }, opts: MountOptions = {}): Promise<LayerMount> {
   const undo: (() => void)[] = [installGpuFlags()];
   const log: string[] = [];
-  const { device } = fakeDevice(log);
-  Object.assign(device, { addEventListener: () => {}, lost: new Promise(() => {}), destroy: () => {} });
+  const { device } = fakeDevice(log, opts.refuse !== undefined ? { refuse: opts.refuse } : {});
+  Object.assign(device, { ...(opts.uncaptured === true ? {} : { addEventListener: () => {} }), lost: opts.lost ?? new Promise(() => {}), destroy: () => {} });
   const adapter = { features: new Set<string>(), requestDevice: async () => device };
   const gpu = { requestAdapter: async () => adapter, getPreferredCanvasFormat: () => "bgra8unorm" } as unknown as GPU;
   const context = { configure: () => {}, unconfigure: () => {}, getCurrentTexture: () => ({ createView: () => ({ label: "swap" }), width: 1, height: 1 }) };
@@ -49,6 +61,7 @@ export async function mountLayer(objects: readonly WidgetType[], view: { readonl
     framePick: ce.stack.framePick, navGeometry: ce.stack.navGeometry, heldPose: ce.stack.heldPose, trayPose: ce.stack.trayPose, spatial: ce.stack.index,
   });
   undo.push(ce.engine.registerReflector(handle.reflector));
+  opts.mounted?.(handle);
   for (let i = 0; i < 100 && handle.status().state === "pending"; i++) await new Promise((r) => setTimeout(r, 5));
   const step = (): boolean => {
     ce.engine.step(performance.now());
