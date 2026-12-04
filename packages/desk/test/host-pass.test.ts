@@ -6,7 +6,9 @@
 //  1. THE ORDER: the kind's run, the rulers, the host, then the marks; a host that prepares nothing draws nothing; the scissor and the
 //     viewport are the whole attachment again after it; what one target hands the host (`HostFrame`).
 //  2. THE BOUNDARY (the ground's half): a host's throw — in its prepare, in its draw, with a pass of its own left open — is handed to the
-//     kind boundary under `host:<name>`, the frame goes on and submits, nothing is left open; with no boundary the throw leaves the frame.
+//     kind boundary's own call for hosts (`RenderBoundary.host`), the frame goes on and submits, nothing is left open; with no boundary the
+//     throw leaves the frame. A GPU error a host's prepare or draw raises is caught in a validation scope of its own and is the host's,
+//     never the device's uncaptured (unwatched with the boundary's scopes off, as the kinds').
 //  3. THE HELD FRAME: the targets `copy` (only when its stamp moved), `hand` and `frame`, each with its own view; a host's `copyStamp`
 //     remakes the copy.
 //  4. THE CAPTURE: the target `capture`, the presented clock, the scaled dpr, the capture's own word on the marks.
@@ -58,19 +60,23 @@ interface Probe {
   /** How much it prepares (0: nothing to draw). */
   count: number;
   /** A call that throws on purpose, and how: `open` begins a pass of its own on the encoder and pushes a debug group in it first. */
-  throws?: "prepare" | "draw" | "open" | "copyStamp" | undefined;
+  throws?: "prepare" | "draw" | "open" | "copyStamp" | "gpu-prepare" | "gpu-draw" | undefined;
   stamp: string | undefined;
   disposed: number;
 }
 
-/** A host that draws one instanced quad with its own pipeline `host/<name>`, narrowing the scissor and the viewport as it draws. */
-function probeHost(name: string): Probe {
+/**
+ * A host that draws one instanced quad with its own pipeline `host/<name>`, narrowing the scissor and the viewport as it draws; `device`
+ * the one it makes a module on when a GPU error is asked of it (a WGSL the fake device refuses).
+ */
+function probeHost(name: string, device?: () => GPUDevice): Probe {
   const probe: Probe = {
     frames: [], count: 1, stamp: undefined, disposed: 0,
     pass: {
       prepare(encoder, frame) {
         probe.frames.push(frame);
         if (probe.throws === "prepare") throw new Error(`${name}: its prepare throws on purpose`);
+        if (probe.throws === "gpu-prepare") device?.().createShaderModule({ code: BROKEN, label: `host/${name}` });
         if (probe.throws === "open") {
           const own = encoder.beginRenderPass({ label: `host/${name}/own`, colorAttachments: [] });
           own.pushDebugGroup(`host/${name}/own`);
@@ -83,6 +89,7 @@ function probeHost(name: string): Probe {
         pass.setScissorRect(10, 10, 20, 20);
         pass.setViewport(5, 5, 50, 50, 0, 1);
         if (probe.throws === "draw") { pass.pushDebugGroup(`host/${name}/rows`); throw new Error(`${name}: its draw throws on purpose`); }
+        if (probe.throws === "gpu-draw") device?.().createShaderModule({ code: BROKEN, label: `host/${name}` });
         pass.draw(6, 1, 0, 0);
       },
       copyStamp: () => { if (probe.throws === "copyStamp") throw new Error(`${name}: its copyStamp throws on purpose`); return probe.stamp ?? ""; },
@@ -92,14 +99,24 @@ function probeHost(name: string): Probe {
   return probe;
 }
 
-/** A ground of the sheet kind on the fake device, with the marks and the hand; `boundary` the kind boundary a host hands it. */
-async function groundOf(opts: { readonly boundary?: boolean } = {}) {
+/** A WGSL the fake device refuses (a validation error raised into the innermost validation scope open when it is made). */
+const BROKEN = "fn host_broken() { nothing_declares_this; }";
+
+/**
+ * A ground of the sheet kind on the fake device, with the marks and the hand; `boundary` the kind boundary a host hands it — its words
+ * recorded: a kind's (`kind call: …`) and a host's (`host name call: …`) — and its GPU scopes (`scopes`, the desk's: the slot's).
+ */
+async function groundOf(opts: { readonly boundary?: boolean; readonly scopes?: RenderBoundary["scopes"] } = {}) {
   const log: string[] = [];
-  const fake = fakeDevice(log);
+  const fake = fakeDevice(log, { refuse: (code) => (code === BROKEN ? "unresolved value 'nothing_declares_this'" : undefined) });
   const threw: string[] = [];
+  const said = (err: unknown): string => (err instanceof Error ? err.message : String(err));
   const boundary: RenderBoundary = {
-    threw: (kind, call, err) => { threw.push(`${kind} ${call}: ${err instanceof Error ? err.message : String(err)}`); },
-    scopes: "slot", device: fake.device, gpu: () => {}, gpuIn: () => {},
+    threw: (kind, call, err) => { threw.push(`${kind} ${call}: ${said(err)}`); },
+    host: (name, call, err) => { threw.push(`host ${name} ${call}: ${said(err)}`); },
+    scopes: opts.scopes ?? "slot", device: fake.device,
+    gpu: (kind, error) => { threw.push(`gpu ${kind}: ${error.message}`); },
+    gpuIn: (kinds, error) => { threw.push(`gpu one of ${kinds.join(", ")}: ${error.message}`); },
   };
   const ground = await Ground.create({
     device: fake.device, surface: fakeSurface(2400, 1600), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds: [sheetKind()],
@@ -177,14 +194,14 @@ describe("a host's pass in the ground (petition I63, I63-a)", () => {
     expect(at(g.log, "pipeline marks")).toBeGreaterThan(0);
   });
 
-  it("THE BOUNDARY: a prepare that throws is handed to the boundary as `host:test` — the frame goes on and submits, the kind and the marks drew, nothing is drawn of the host", async () => {
+  it("THE BOUNDARY: a prepare that throws is handed to the boundary's own call for hosts — the frame goes on and submits, the kind and the marks drew, nothing is drawn of the host", async () => {
     const g = await groundOf({ boundary: true });
     const probe = probeHost("test");
     probe.throws = "prepare";
     attach(g.ground, "test", probe);
     const submits = g.fake.queue.submits;
     expect(() => g.ground.render(rest)).not.toThrow();
-    expect(g.threw).toEqual(["host:test prepare: test: its prepare throws on purpose"]);
+    expect(g.threw).toEqual(["host test prepare: test: its prepare throws on purpose"]);
     expect(g.fake.queue.submits - submits).toBe(1);
     expect(g.log).toContain("debug kind sheet frame 0-1");
     expect(g.log).toContain("pipeline marks");
@@ -198,7 +215,7 @@ describe("a host's pass in the ground (petition I63, I63-a)", () => {
     probe.throws = "open";
     attach(g.ground, "test", probe);
     g.ground.render(rest);
-    expect(g.threw).toEqual(["host:test prepare: test: its prepare throws mid-pass on purpose"]);
+    expect(g.threw).toEqual(["host test prepare: test: its prepare throws mid-pass on purpose"]);
     expect(g.log.filter((l) => l.startsWith("invalid:"))).toEqual([]);
     expect(g.log).toContain("pipeline marks");
   });
@@ -209,7 +226,7 @@ describe("a host's pass in the ground (petition I63, I63-a)", () => {
     probe.throws = "draw";
     attach(g.ground, "test", probe);
     g.ground.render(rest);
-    expect(g.threw).toEqual(["host:test draw: test: its draw throws on purpose"]);
+    expect(g.threw).toEqual(["host test draw: test: its draw throws on purpose"]);
     expect(g.log.filter((l) => l.startsWith("invalid:"))).toEqual([]);
     const host = at(g.log, "pipeline host/test");
     const marks = at(g.log, "pipeline marks");
@@ -224,6 +241,41 @@ describe("a host's pass in the ground (petition I63, I63-a)", () => {
     probe.throws = "prepare";
     attach(g.ground, "test", probe);
     expect(() => g.ground.render(rest)).toThrow("test: its prepare throws on purpose");
+  });
+
+  it("THE GPU SCOPE: a GPU error a host's prepare raises is caught in a validation scope of its own — the host's, told once the device answers, never the device's uncaptured; the frame drew", async () => {
+    const g = await groundOf({ boundary: true });
+    const probe = probeHost("test", () => g.fake.device);
+    probe.throws = "gpu-prepare";
+    attach(g.ground, "test", probe);
+    g.ground.render(rest);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(g.threw).toEqual(["host test prepare: a GPU error in its own scope — GPUValidationError: Error while parsing WGSL: unresolved value 'nothing_declares_this'"]);
+    expect(g.fake.uncaptured).toEqual([]);
+    expect(g.log).toContain("debug kind sheet frame 0-1");
+    expect(g.log).toContain("pipeline host/test");
+  });
+
+  it("…and one its draw raises, in the open pass: the host's too", async () => {
+    const g = await groundOf({ boundary: true });
+    const probe = probeHost("test", () => g.fake.device);
+    probe.throws = "gpu-draw";
+    attach(g.ground, "test", probe);
+    g.ground.render(rest);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(g.threw).toEqual(["host test draw: a GPU error in its own scope — GPUValidationError: Error while parsing WGSL: unresolved value 'nothing_declares_this'"]);
+    expect(g.fake.uncaptured).toEqual([]);
+  });
+
+  it("…with the boundary's scopes off, a host is watched no more than a kind is: the error is the device's", async () => {
+    const g = await groundOf({ boundary: true, scopes: "off" });
+    const probe = probeHost("test", () => g.fake.device);
+    probe.throws = "gpu-prepare";
+    attach(g.ground, "test", probe);
+    g.ground.render(rest);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(g.threw).toEqual([]);
+    expect(g.fake.uncaptured.map((e) => e.message)).toEqual(["Error while parsing WGSL: unresolved value 'nothing_declares_this'"]);
   });
 
   it("THE HELD FRAME: `copy` (only when the stamp moved), `hand`, then `frame` — each target's own view and size, no marks, the hand's carry", async () => {
@@ -280,7 +332,7 @@ describe("a host's pass in the ground (petition I63, I63-a)", () => {
     attach(g.ground, "test", probe);
     const submits = g.fake.queue.submits;
     g.ground.render(heldAt("s1"));
-    expect(g.threw).toEqual(["host:test copyStamp: test: its copyStamp throws on purpose"]);
+    expect(g.threw).toEqual(["host test copyStamp: test: its copyStamp throws on purpose"]);
     expect(probe.frames).toEqual([]);
     expect(g.fake.queue.submits - submits).toBe(2);   // the copy's submit and the frame's
     expect(g.log.filter((l) => l.startsWith("invalid:"))).toEqual([]);

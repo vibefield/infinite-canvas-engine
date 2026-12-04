@@ -91,6 +91,7 @@ async function groundOf(faults: Faults, opts: { readonly boundary?: boolean; rea
   const gpu: string[] = [];
   const boundary: RenderBoundary = {
     threw: (kind, call, err) => { threw.push(`${kind} ${call}: ${err instanceof Error ? err.message : String(err)}`); },
+    host: (name, call, err) => { threw.push(`host ${name} ${call}: ${err instanceof Error ? err.message : String(err)}`); },
     scopes: opts.scopes ?? "slot",
     device: fake.device,
     gpu: (kind, error) => { gpu.push(`${kind}: ${error.message}`); },

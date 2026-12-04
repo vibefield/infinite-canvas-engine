@@ -8,7 +8,9 @@
 //     sleep — no step, no submit; due at a time draws ONE frame then (a timed step); due now draws every step; paced at three quarters
 //     of a 60 Hz frame it draws on every second vsync of a 120 Hz display; its door's `wake` draws one frame; a wake inside a step asks
 //     one more frame and no tail of its own.
-//  3. THE STRIKES: a host's throw is struck after the frame, its third makes the door `struck` and disposes the pass — never the kinds'.
+//  3. THE STRIKES: a host's throw is struck after the frame, its third makes the door `struck` and disposes the pass — never the kinds';
+//     a GPU error its prepare raises is its own strike (a scope of its own), never the layer's `degraded`; and a host and a kind are two
+//     things by construction — a kind named `host:x` beside a host named `x`, each struck on its own. `due(now).hosts` names each host's due.
 //  4. THE CAPTURE: the target `capture`, the presented frame's clock, the capture's word — and no frame counted.
 //  5. THE END: removed (after the frame in flight, never inside one), the layer disposed, the device lost — disposed once, `ended`.
 //  6. THE HELD FRAME'S VIEW BLOCK (host-pass.ts's first hazard): the root view block holds the hand's camera when the frame's pass runs,
@@ -32,6 +34,9 @@ import { type LayerMount, type MountOptions, mountLayer } from "./layer-mount";
 const sheetPass = (): KindPass => ({ spawn: sheetPass, prepare: (_e, _s, records) => records.length, drawRange: () => {}, dispose: () => {} });
 const SHEET_KIND: ObjectKind<ObjectRect, object> = { name: "sheet", stratum: "things", reach: 0, create: async () => sheetPass(), resolve: (c) => c.rect, record: () => ({}), hit: () => null };
 const Sheet: WidgetType = defineObject({ type: "test.sheet", version: 1, props: {}, size: { w: 200, h: 120 }, kind: SHEET_KIND, interaction: { selectable: true, movable: true } });
+/** A kind NAMED like a host's fault once was (`host:x`) — its pass's prepare throws every frame: a kind, never a host (petition I63). */
+const twinPass = (): KindPass => ({ spawn: twinPass, prepare: () => { throw new Error("the kind host:x: its prepare throws on purpose"); }, drawRange: () => {}, dispose: () => {} });
+const Twin: WidgetType = defineObject({ type: "test.host-x", version: 1, props: {}, size: { w: 200, h: 120 }, kind: { ...SHEET_KIND, name: "host:x", create: async () => twinPass() }, interaction: { selectable: true, movable: true } });
 /** A WGSL the fake device refuses (a validation error raised into the scope open when it is made). */
 const BROKEN = "fn host_broken() { nothing_declares_this; }";
 
@@ -45,19 +50,21 @@ interface Probe {
   due: ((now: number) => number) | undefined;
   /** Its create's fault, on purpose. */
   create?: "throw" | "reject" | "gpu" | undefined;
-  /** A call that throws on purpose, every time. */
-  throws?: "prepare" | "draw" | "due" | undefined;
+  /** A call that throws on purpose, every time (`gpu`: its prepare raises a GPU validation error — a WGSL the device refuses). */
+  throws?: "prepare" | "draw" | "due" | "gpu" | undefined;
   /** Something it does inside its prepare (its door's wake, its remove). */
   inside?: (() => void) | undefined;
 }
 
 function probeHost(name = "test"): Probe {
   const probe: Probe = { made: [], frames: [], disposed: 0, due: undefined, program: undefined as unknown as HostPassProgram };
+  let device: GPUDevice | undefined;
   const pass: HostPass = {
     prepare(_encoder, frame) {
       probe.frames.push(frame);
       probe.inside?.();
       if (probe.throws === "prepare") throw new Error(`${name}: its prepare throws on purpose`);
+      if (probe.throws === "gpu") device?.createShaderModule({ code: BROKEN, label: `host/${name}` });
       return 1;
     },
     draw(p) {
@@ -73,11 +80,12 @@ function probeHost(name = "test"): Probe {
   };
   (probe as { program: HostPassProgram }).program = {
     name,
-    create(device, format, mat) {
-      probe.made.push({ device, format, mat });
+    create(dev, format, mat) {
+      device = dev;
+      probe.made.push({ device: dev, format, mat });
       if (probe.create === "throw") throw new Error(`${name}: its create throws on purpose`);
       if (probe.create === "reject") return Promise.reject(new Error(`${name}: its create rejects on purpose`));
-      if (probe.create === "gpu") device.createShaderModule({ code: BROKEN, label: `host/${name}` });
+      if (probe.create === "gpu") dev.createShaderModule({ code: BROKEN, label: `host/${name}` });
       return Promise.resolve(pass);
     },
   };
@@ -254,6 +262,60 @@ describe("a host's pass on a desk layer (petition I63, I63-b)", () => {
     expect(desk.toSleep()).toBeLessThan(400);
     expect(told.at(-1)).toBe("struck: its `due` threw (strike 3 of 3): test: its due throws on purpose");
     expect(probe.disposed).toBe(1);
+  });
+
+  it("…a GPU error its prepare raises is ITS strike — a validation scope of its own over the call — and the third makes it `struck`: the kinds drew, the layer never `degraded`", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const desk = await mount({ refuse: (code) => (code === BROKEN ? "unresolved value 'nothing_declares_this'" : undefined), uncaptured: true });
+    desk.ce.ops.spawnWidget("test.sheet", { x: 100, y: 100 });
+    expect(desk.toSleep()).toBeLessThan(400);
+    const probe = probeHost();
+    const told: string[] = [];
+    const door = doorOf(desk.handle, probe.program, told);
+    await settle();
+    probe.throws = "gpu";
+    // each error is answered after its frame (the scope is read when the device answers), struck at the next flush's head
+    for (let i = 0; i < 3 && door.status() === "ready"; i++) { door.wake(); expect(desk.toSleep()).toBeLessThan(400); await settle(); }
+    expect(desk.toSleep()).toBeLessThan(400);
+    expect(told.at(-1)).toBe("struck: its `prepare` threw (strike 3 of 3): a GPU error in its own scope — GPUValidationError: Error while parsing WGSL: unresolved value 'nothing_declares_this'");
+    expect(probe.disposed).toBe(1);
+    expect(desk.handle.status()).toEqual({ state: "ready" });
+    expect(desk.handle.stats().frame?.kinds.sheet).toBe(1);
+  });
+
+  it("A HOST AND A KIND ARE TWO THINGS: a kind named `host:x` beside a host named `x`, each throwing in its prepare — the kind goes MISSING and the host `struck`, each on its own strikes, with its own reason", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const desk = await mountLayer([Sheet, Twin], { w: 1200, h: 800, dpr: 2 });
+    mounts.push(desk);
+    desk.ce.ops.spawnWidget(Twin.type, { x: 100, y: 100 });
+    const probe = probeHost("x");
+    probe.throws = "prepare";
+    const told: string[] = [];
+    const door = doorOf(desk.handle, probe.program, told);
+    await settle();
+    for (let i = 0; i < 3; i++) { door.wake(); expect(desk.toSleep()).toBeLessThan(400); }
+    expect(desk.handle.status().faults).toEqual([{ kind: "host:x", reason: "its `prepare` threw (strike 3 of 3): the kind host:x: its prepare throws on purpose" }]);
+    expect(told).toEqual(["ready", "struck: its `prepare` threw (strike 3 of 3): x: its prepare throws on purpose"]);
+  });
+
+  it("`due(now).hosts` names each host's due — `Infinity` while it is still, its time when it says one — `at` counts it, and a door ended leaves it", async () => {
+    const desk = await mount();
+    const still = probeHost("still");
+    const timed = probeHost("timed");
+    doorOf(desk.handle, still.program);
+    const door = doorOf(desk.handle, timed.program);
+    await settle();
+    expect(desk.toSleep()).toBeLessThan(400);
+    const now = performance.now();
+    timed.due = () => now + 5000;
+    type Due = ReturnType<DeskLayerHandle["due"]> & { readonly hosts?: Readonly<Record<string, number>> };
+    const due = desk.handle.due(now) as Due;
+    expect(due.hosts).toEqual({ still: Number.POSITIVE_INFINITY, timed: now + 5000 });
+    expect(due.at).toBe(now + 5000);
+    door.remove();
+    expect((desk.handle.due(now) as Due).hosts).toEqual({ still: Number.POSITIVE_INFINITY });
   });
 
   it("SLEEP: a host due `Infinity` lets the loop sleep after the tail — no step and no submit while it sleeps, none from a step taken anyway", async () => {
