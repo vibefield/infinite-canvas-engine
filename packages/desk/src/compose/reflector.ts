@@ -46,6 +46,7 @@ import {
 } from "@ice/core";
 import type { KindFaults } from "../faults";
 import type { Ground, GroundFrameInputs, GroundStats } from "../ground";
+import type { MarkFrame } from "../marks/layout";
 import { type KindLocal, type ObjectKind, rectOf } from "../kinds/world";
 import { lampOf } from "../mat/lamp";
 import { LAYER_IDLE_MS } from "../kit/layer";
@@ -93,10 +94,15 @@ export interface DeskReflectorOptions {
    * arriving, a theme, a grid, a harness's pin (K7a): the host wakes a sleeping loop with it.
    */
   readonly onWake?: (reason: string) => void;
+  /**
+   * The clock the host ticks the desk's kinds on, read at each frame (host/layer.ts — `performance.now()` at its flush): what the hosts'
+   * passes are told (petition I63, `HostFrame.now`). Absent: the frame's own (`FrameInfo.now`).
+   */
+  readonly now?: () => number;
 }
 
-/** What woke a frame, counted since the mount — the builder's reasons and the reflector's own. */
-export type DeskWakes = Readonly<Record<DeskWakeReason | "camera" | "viewport" | "nav" | "theme" | "grid" | "pin" | "ambient" | "live" | "ink" | "tray", number>>;
+/** What woke a frame, counted since the mount — the builder's reasons and the reflector's own (`host`: a host's pass, petition I63). */
+export type DeskWakes = Readonly<Record<DeskWakeReason | "camera" | "viewport" | "nav" | "theme" | "grid" | "pin" | "ambient" | "live" | "ink" | "tray" | "host", number>>;
 
 export interface DeskReflectorStats extends DeskBuilderStats {
   /** Whole-frame renders so far — the churn instrument (0 on an idle desk). */
@@ -115,8 +121,11 @@ export interface DeskReflector {
   setTheme(theme: GroundTheme, palette?: Palette): void;
   /** The root's grid (the mat's config, the fade-in) as a whole. */
   configureGrid(grid: GridConfig): void;
-  /** Wake a frame for a reason the world does not carry (a pin, an asset, the writing's flux — D2c's `ink`; a host's word to the tray, I54). */
-  wake(reason: "pin" | "ambient" | "ink" | "tray"): void;
+  /**
+   * Wake a frame for a reason the world does not carry (a pin, an asset, the writing's flux — D2c's `ink`; a host's word to the tray, I54;
+   * a host's pass due, or its door's word — `host`, petition I63).
+   */
+  wake(reason: "pin" | "ambient" | "ink" | "tray" | "host"): void;
   /**
    * A harness's pins on the build (D2b): live insides on or off (the oracle's `portals: false`), a pinned root
    * dressing (`lodZoom`), every spring and ghost held where it is (`freeze` — a still of a moving frame), the
@@ -213,7 +222,9 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
   let themeGen = 0;
   let gridGen = 0;
   let pinGen = 0;
-  const wakes: Record<keyof DeskWakes, number> = { world: 0, removed: 0, reset: 0, order: 0, hover: 0, marks: 0, camera: 0, viewport: 0, nav: 0, theme: 0, grid: 0, pin: 0, ambient: 0, live: 0, ink: 0, tray: 0 };
+  const wakes: Record<keyof DeskWakes, number> = { world: 0, removed: 0, reset: 0, order: 0, hover: 0, marks: 0, camera: 0, viewport: 0, nav: 0, theme: 0, grid: 0, pin: 0, ambient: 0, live: 0, ink: 0, tray: 0, host: 0 };
+  /** Each object's silhouette as the last build drew it, for the hosts' passes (petition I63, `HostFrame.frameOf`) — one function for every frame. */
+  const frameOf = (e: number): MarkFrame | undefined => builder.markFrameOf(e as Entity);
   /** The pegboard drawer's motion (design-017 §3): the facts are core's `Tray`, polled each tick; the slide and the band are here. */
   const tray = createTrayFlux(opts.tray);
   // the tray's specimens (K5a): read from the world each frame the drawer shows (a handful of facts — a lay, a reset or a prop moves them)
@@ -418,6 +429,8 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
         marks: built.marks,
         ...(held !== undefined ? { held } : {}),
         ...(trayed !== undefined ? { tray: trayed } : {}),
+        // what the hosts' passes are told beyond the views (petition I63): the clock the kinds were ticked on, the hand, the frames as drawn
+        host: { now: opts.now?.() ?? now, frameOf, ...(built.held !== undefined ? { held: { entity: built.held.entity as number, e: built.held.e } } : {}) },
       };
       lastInputs = inputs;
       lastFrame = ground.render(inputs);

@@ -97,7 +97,7 @@ import type { HeldFrameInputs, OutgoingInputs, PortalInputs, SlotObject } from "
 import { carryOf, HELD_USER_REST, heldCamera, heldFocus, heldFrame, heldPose, HOLD, type HoldReserves, homePose, naturalCap, progressOf, readingTarget } from "../hold/pose";
 import { FLUX_REST, type InsideContext, type KindLocal, numberProp, type ObjectContext, type ObjectFlux, type ObjectKind, type ObjectRect, rectFrame, rectOf, type RungContext } from "../kinds/world";
 import { MISSING_OBJECT } from "../missing/object";
-import type { MarksInput } from "../marks/layout";
+import type { MarkFrame, MarksInput } from "../marks/layout";
 import { createMarksCollector, type MarkRow, type SelectionAnchor } from "./marks";
 import type { GridConfig } from "../mat/grid";
 import type { MatFrame, SlotLight } from "../mat/layout";
@@ -311,6 +311,12 @@ export interface DeskBuilder {
   wakes(): Readonly<Record<DeskWakeReason, number>>;
   /** The last build's geometry for an entity — the pick source's mirror; `undefined` = not drawn (unseen, culled, gone). */
   geometryOf(e: Entity): unknown | undefined;
+  /**
+   * An object's silhouette as the marks go around it (petition I63 — what a host's pass is told, `HostFrame.frameOf`): its kind's
+   * `frame` on the geometry last resolved in the ROOT slot, else its rect — WORLD units, kept with its record (a culled object keeps
+   * its last); `undefined` for one this desk never resolved there, one whose resolve threw, and one gone.
+   */
+  markFrameOf(e: Entity): MarkFrame | undefined;
   /** The kind an entity draws by, once the builder has met it. */
   kindOf(e: Entity): ObjectKind | undefined;
   /** The last build's flux for an entity (the rig's witness). */
@@ -1575,6 +1581,7 @@ export function createDeskBuilder(world: World, opts: DeskBuilderOptions): DeskB
     },
     wakes: () => ({ ...wakes }),
     geometryOf: (e) => states.get(e)?.geometry ?? undefined,
+    markFrameOf: (e) => states.get(e)?.markRow?.frame,
     kindOf: (e) => states.get(e)?.kind,
     fluxOf: (e) => { const st = states.get(e); return st === undefined ? undefined : fluxOf(st); },
     insideViewOf: (e) => states.get(e)?.inside ?? undefined,

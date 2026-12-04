@@ -53,8 +53,9 @@ import { spawnInside, swapToMissing } from "./missing/slots";
 import { beginPass, Target } from "./engine/target";
 import { HoldPass } from "./hold/focus";
 import type { HoldShaders } from "./hold/shaders";
-import type { HostFrame, HostPass } from "./host-pass";
+import type { HostFrame, HostPass, HostPassProgram } from "./host-pass";
 import { type KindExtra, type KindPass, type KindProgram, type RenderTarget, type SlotContext, STRATA, type StratumName } from "./kind";
+import type { MatPass } from "./kit/view";
 import { boxOf, type View } from "./lattice/lod";
 import type { MatLight } from "./mat/night";
 import { DEFAULT_GRID, dressGrid, type GridConfig, type GridStats, gridStats, type SlotFrame } from "./mat/grid";
@@ -436,6 +437,26 @@ export async function createKindPasses(device: GPUDevice, format: GPUTextureForm
   // in registration order, as the kinds are
   faults.sort((a, b) => programs.findIndex((p) => p.name === a.kind) - programs.findIndex((p) => p.name === b.kind));
   return { passes, faults };
+}
+
+/**
+ * A HOST'S PASS, MADE (petition I63 — `HostPassProgram.create` on the desk's device, the frame's format and the root's mat), in an error
+ * scope of its own as a kind's is (`createKindPasses`): pushed before its `create` is called and popped as it returns, so it holds what
+ * the host does before its first await (its modules, its layouts — where a compile error is raised). No window is held across the
+ * awaits: a host's pass is made while the desk draws, and a frame's own errors are never a host's. A create that throws or rejects, or
+ * whose scope caught an error, is REFUSED — its reason, said as a kind's is, and a pass it made let go; else its pass.
+ */
+export async function createHostPass(device: GPUDevice, format: GPUTextureFormat, mat: MatPass, program: HostPassProgram): Promise<{ readonly pass: HostPass } | { readonly refused: string }> {
+  pushScopes(device);
+  const created = settle(() => program.create(device, format, mat));
+  const own = popScopes(device);
+  const [made, error] = await Promise.all([created, own]);
+  if ("error" in made) return { refused: `refused at create — ${faultText(made.error)}` };
+  if (error !== null) {
+    try { made.value.dispose(); } catch (err) { console.error(`desk: the host pass "${program.name}" threw in its dispose`, err); }
+    return { refused: `refused at create — a GPU error while its pass was made: ${faultText(error)}` };
+  }
+  return { pass: made.value };
 }
 
 /**
