@@ -56,7 +56,7 @@ import { HAND } from "../../desk/src/kit/text.ts";
 import { chipOf, DEFAULT_MINIMAT_LAW, faceClip, faceOf, resolveMiniMat } from "../src/minimat/minimat.ts";
 import { finishOf, flightLights, flightPresent, insidePresent } from "../../desk/src/kit/inside.ts";
 import { insideView, miniMatInstance } from "../src/minimat/inside.ts";
-import { captureFrame, encodeFrame, renderHeldFrame } from "../../desk/src/ground.ts";
+import { captureFrame, encodeFrame, encodeKeptFrame, renderHeldFrame } from "../../desk/src/ground.ts";
 import { missingFace } from "../../desk/src/missing/layout.ts";
 import { DRAWER, drawerRect, drawerSize } from "../../desk/src/tray/drawer.ts";
 import { SAMPLE_SIZE, samplePicture } from "../src/photo/sample.ts";
@@ -948,9 +948,21 @@ export async function createOracleDesk({ device, format, text, assets, hand, log
   }
 
   /**
+   * A rest still's inputs (`inputsOf`) drawn WHOLE (`encodeFrame`) or FROM THE KEPT COPY (petition I63-d — ground.ts `encodeKeptFrame`,
+   * the very function the desk's swap chain goes through: made first when `copy` is stale) into `target`; the host submits. Built
+   * once and drawn several times, so a check holds the frames of ONE set of inputs to each other.
+   */
+  function encodeWhole(encoder, target, size, rootGrid, inputs) {
+    return encodeFrame(encoder, passesOn(rootGrid), inputs, { view: () => target, size: () => size });
+  }
+  function encodeKept(encoder, target, size, rootGrid, inputs, copy) {
+    return encodeKeptFrame(encoder, passesOn(rootGrid), inputs, { view: () => target, size: () => size }, copy);
+  }
+
+  /**
    * The pen-road notes of the scene last built (petition I59): each note's spec, its sheet as drawn and its run as the writing wrote it
    * (`NotePenInfo` — the run, the atlas), and the pen's time the frame was drawn at — what the twin's check holds the pixels to.
    */
   const pens = () => ({ time: writing?.penTime() ?? 0, notes: penNotes.map(({ key, spec, geometry }) => ({ spec, geometry, pen: writing?.penOf(key) })) });
-  return { mat, papers, minimats, boards, photos, notebooks, calendars, marks, tray, traySlots, marksOf, rootSlot, pool, VP, noteGeometry, notesOf, matGeometry, insideOf, contentOf, childrenOf, thingsOf, printOf, boardPoseOf, bookOf, pages: () => pageInk, pens, encode, inputsOf, captureOf, heldFrame: () => heldFrameDrawn };
+  return { mat, papers, minimats, boards, photos, notebooks, calendars, marks, tray, traySlots, marksOf, rootSlot, pool, VP, noteGeometry, notesOf, matGeometry, insideOf, contentOf, childrenOf, thingsOf, printOf, boardPoseOf, bookOf, pages: () => pageInk, pens, encode, inputsOf, captureOf, encodeWhole, encodeKept, heldFrame: () => heldFrameDrawn };
 }
