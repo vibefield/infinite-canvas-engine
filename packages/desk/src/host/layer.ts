@@ -128,7 +128,10 @@ export interface DeskLayerOptions {
   readonly maxDpr?: number;
   /** Where the layer acquires its OWN device when the engine has none (`engine.compositorDevice` — then it draws with that): `navigator.gpu` unless a host hands another. */
   readonly gpu?: GPU;
-  /** Called once with the layer's OWN device, before anything submits. */
+  /**
+   * Called once with the device the layer draws with, before the layer makes or submits anything on it: its OWN when it acquired one,
+   * else the ENGINE's (`engine.compositorDevice` — shared: told it as well, never the layer's to destroy).
+   */
   readonly onDevice?: (device: GPUDevice) => void;
   /** The layer's name in the reflector roster. */
   readonly name?: string;
