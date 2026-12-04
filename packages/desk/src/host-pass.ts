@@ -66,6 +66,11 @@ export interface HostFrame {
   frameOf(entity: number): MarkFrame | undefined;
 }
 
+/**
+ * A host's pass on one device. Each call is asked inside the desk's kind boundary, as a kind's pass's is: a throw — and a GPU error its
+ * `prepare` or `draw` raises, caught in a validation scope of its own — is a STRIKE against it (never a kind's, whatever the names), and
+ * its third ends it (its door says `struck`).
+ */
 export interface HostPass {
   /**
    * Before the target's pass begins: upload what it draws (queue writes; work into `encoder`). Returns how much it will draw; 0 and

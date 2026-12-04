@@ -146,7 +146,9 @@ export interface GroundOptions {
  * recording), the kind's own when the slot asked it alone (`gpu`), else unattributed (`gpuIn` — the host then asks for each kind's own a
  * while, `"kind"`, and a repeat is the kind's). What a kind records into the frame's encoder or draws into its pass is validated later,
  * at the frame's finish, and stays unattributed (the layer's `degraded`). The desk's own passes (the mat, the marks, the hand's
- * composite, the card, the missing face) are not a kind's: a throw from them leaves the frame, as before.
+ * composite, the card, the missing face) are not a kind's: a throw from them leaves the frame, as before. A HOST'S PASS (petition I63)
+ * is asked inside the same boundary and reported through a call of its own (`host`): a host and a kind are two things, whatever
+ * their names.
  */
 export interface RenderBoundary {
   /** `kind`'s pass threw `err` in `call` (this frame, or a capture's): the host strikes it once the frame is done. */
@@ -159,6 +161,13 @@ export interface RenderBoundary {
   gpu(kind: string, error: GPUError): void;
   /** A GPU error a slot's scope caught with more than one kind asked — one of `kinds`', which is not known: the host says so. */
   gpuIn(kinds: readonly string[], error: GPUError): void;
+  /**
+   * A HOST'S PASS named `name` (petition I63) threw `err` in `call` — `prepare`, `draw`, `copyStamp`; this frame, or a capture's — or
+   * raised a GPU error there (`err` says so, told when the device answers, after the frame): the host strikes the host's pass, never a
+   * kind. While `scopes` is not `"off"`, each host's `prepare` and `draw` run inside a `validation` scope of their own — a kind's own
+   * scope, so a host's GPU error is always its own (never a slot's, shared and unattributed).
+   */
+  host(name: string, call: string, err: unknown): void;
 }
 
 /** A layer a host rendered first, laid on the mat inside the ground's pass (it sets its own scissor; the ground restores the slot's). */
@@ -942,8 +951,8 @@ export interface FramePasses {
   readonly tray: TrayPass | null;
   readonly traySlots: TraySlotSource | null;
   /**
-   * THE HOSTS' PASSES (petition I63), in registration order — each its program's name (what its faults are said under, `host:<name>`)
-   * and its pass: drawn in the ROOT's pass after every slot and before the marks, in every target a frame or a capture draws. None:
+   * THE HOSTS' PASSES (petition I63), in registration order — each its program's name (what its faults are said under, the boundary's
+   * `host`) and its pass: drawn in the ROOT's pass after every slot and before the marks, in every target a frame or a capture draws. None:
    * `[]` (the oracle's, a still with no host's).
    */
   readonly hosts: readonly { readonly name: string; readonly pass: HostPass }[];
@@ -974,51 +983,74 @@ function hostFrame(inputs: GroundFrameInputs, target: RenderTarget, view: View &
   };
 }
 
+/** A host's call watched by a GPU scope of its own (petition I63 — `RenderBoundary.host`): the boundary's scopes on, on a device that keeps scopes. */
+const hostScoped = (b: RenderBoundary): boolean => b.scopes !== "off" && watched(b.device);
+
+/**
+ * A host's GPU scope closed (petition I63 — a kind's own scope, `closeScope`): an error raised inside it, read when the device answers,
+ * is the host's — handed to the boundary's `host` under the call it was raised in.
+ */
+function closeHostScope(b: RenderBoundary, name: string, call: string): void {
+  b.device.popErrorScope().then((e) => {
+    if (e === null) return;
+    b.host(name, call, new Error(`a GPU error in its own scope — ${e.constructor?.name ?? "GPUError"}: ${e.message}`));
+  }, () => {});
+}
+
 /**
  * THE HOSTS, PREPARED for one target before its pass begins (petition I63): each in registration order, asked inside the kind boundary
- * as a kind's run is (M24 LT3, `RenderBoundary`) — a throw is handed to `threw` under `host:<name>`, what the host left open in the
- * encoder is closed (encoder-guard.ts), and the frame draws nothing more of it (`skip`, the frame's: a held frame's next targets skip it
- * too). With no boundary a throw leaves the frame, as the desk's own passes' do. A host that prepares 0 is not asked to draw.
+ * as a kind's run is (M24 LT3, `RenderBoundary`) — a throw is handed to the boundary's `host`, what the host left open in the encoder is
+ * closed (encoder-guard.ts; inside its scope: an error the closing raises is its own), and the frame draws nothing more of it (`skip`,
+ * the frame's: a held frame's next targets skip it too) — and inside a GPU `validation` scope of its own while the boundary's scopes are
+ * on. With no boundary a throw leaves the frame, as the desk's own passes' do. A host that prepares 0 is not asked to draw.
  */
 function prepareHosts(encoder: GPUCommandEncoder, hosts: FramePasses["hosts"], frame: () => HostFrame, boundary: RenderBoundary | undefined, skipped?: Set<string>): HostRun {
   if (hosts.length === 0) return NO_HOSTS;
   const skip = skipped ?? new Set<string>();
   const f = frame();
   const guard = boundary !== undefined ? guardEncoder(encoder) : undefined;
+  const scoped = boundary !== undefined && hostScoped(boundary);
   const drawn: { readonly name: string; readonly pass: HostPass }[] = [];
   for (const h of hosts) {
     if (skip.has(h.name)) continue;
     if (boundary === undefined) { if (h.pass.prepare(encoder, f) > 0) drawn.push(h); continue; }
+    if (scoped) boundary.device.pushErrorScope("validation");
     const mark = guard?.mark();
     try { if (h.pass.prepare(encoder, f) > 0) drawn.push(h); }
     catch (err) {
       if (mark !== undefined) guard?.unwind(mark);
-      boundary.threw(`host:${h.name}`, "prepare", err);
+      boundary.host(h.name, "prepare", err);
       skip.add(h.name);
     }
+    finally { if (scoped) closeHostScope(boundary, h.name, "prepare"); }
   }
   return { drawn, skip };
 }
 
 /**
  * THE HOSTS, DRAWN into the target's open pass (petition I63), the scissor and the viewport the whole attachment on entry: each inside the
- * kind boundary — a throw handed to `threw` under `host:<name>`, what it left open in the pass popped back — and the scissor and the
- * viewport set to the whole attachment again after each (a host may narrow either).
+ * kind boundary — a throw handed to the boundary's `host`, what it left open in the pass popped back — and inside a GPU `validation`
+ * scope of its own while the boundary's scopes are on (what it asks of the DEVICE there, a bind group made in its draw; what it records
+ * into the pass is validated at the frame's finish, as a kind's run is); the scissor and the viewport set to the whole attachment again
+ * after each (a host may narrow either).
  */
 function drawHosts(pass: GPURenderPassEncoder, encoder: GPUCommandEncoder, size: { readonly w: number; readonly h: number }, run: HostRun, boundary: RenderBoundary | undefined): void {
   if (run.drawn.length === 0) return;
   const guard = boundary !== undefined ? guardEncoder(encoder) : undefined;
+  const scoped = boundary !== undefined && hostScoped(boundary);
   for (const h of run.drawn) {
     if (run.skip.has(h.name)) continue;
     if (boundary === undefined) h.pass.draw(pass);
     else {
+      if (scoped) boundary.device.pushErrorScope("validation");
       const mark = guard?.mark();
       try { h.pass.draw(pass); }
       catch (err) {
         if (mark !== undefined) guard?.unwind(mark);
-        boundary.threw(`host:${h.name}`, "draw", err);
+        boundary.host(h.name, "draw", err);
         run.skip.add(h.name);
       }
+      finally { if (scoped) closeHostScope(boundary, h.name, "draw"); }
     }
     pass.setScissorRect(0, 0, size.w, size.h);
     pass.setViewport(0, 0, size.w, size.h, 0, 1);
@@ -1035,7 +1067,7 @@ function hostsStamp(hosts: FramePasses["hosts"], boundary: RenderBoundary | unde
     if (h.pass.copyStamp === undefined || skip.has(h.name)) continue;
     if (boundary === undefined) { stamp += `|${h.name}=${h.pass.copyStamp()}`; continue; }
     try { stamp += `|${h.name}=${h.pass.copyStamp()}`; }
-    catch (err) { boundary.threw(`host:${h.name}`, "copyStamp", err); skip.add(h.name); }
+    catch (err) { boundary.host(h.name, "copyStamp", err); skip.add(h.name); }
   }
   return stamp;
 }

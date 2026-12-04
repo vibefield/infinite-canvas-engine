@@ -373,7 +373,7 @@ describe("the kind boundary in the render half (design-019 §8, M24 LT3)", () =>
         const fake = fakeDevice(log);
         const ground = await Ground.create({
           device: fake.device, surface: fakeSurface(2400, 1600), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds: [program("note", {}), program("print", f)],
-          boundary: { threw: (kind, call) => { threw.push(`${kind} ${call}`); }, scopes: "off", device: fake.device, gpu: () => {}, gpuIn: () => {} },
+          boundary: { threw: (kind, call) => { threw.push(`${kind} ${call}`); }, scopes: "off", device: fake.device, gpu: () => {}, gpuIn: () => {}, host: () => {} },
         });
         ground.render({ view: VIEW, theme: THEME, objects: cards });
         expect(threw).toEqual([f.prepare === true ? "print prepare" : "print cardSlot"]);
@@ -390,7 +390,7 @@ describe("the kind boundary in the render half (design-019 §8, M24 LT3)", () =>
       const fake = fakeDevice(log);
       const ground = await Ground.create({
         device: fake.device, surface: fakeSurface(2400, 1600), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds: [program("note", {}), program("print", { cardResources: true })],
-        boundary: { threw: (kind, call) => { threw.push(`${kind} ${call}`); }, scopes: "off", device: fake.device, gpu: () => {}, gpuIn: () => {} },
+        boundary: { threw: (kind, call) => { threw.push(`${kind} ${call}`); }, scopes: "off", device: fake.device, gpu: () => {}, gpuIn: () => {}, host: () => {} },
       });
       ground.render({ view: VIEW, theme: THEME, objects: cards });
       expect(threw).toEqual(["print cardResources"]);

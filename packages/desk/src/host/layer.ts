@@ -504,8 +504,9 @@ export interface DeskLayerHandle {
    * drawer, in every target a frame or a capture draws (host-pass.ts: the program, what each target hands it, its two hazards). Made in
    * an error scope of its own (what its `create` does before its first await): a throw, a rejection or a GPU error there REFUSES it. Its
    * `due` joins the desk's registered wake (a host due now draws every step, one due at a time draws a frame then, one due never lets the
-   * desk sleep), and its door's `wake` draws a frame. A throw in a call of its pass is a STRIKE against it — never against a kind: the
-   * third makes the door `struck`, the pass leaves the frame and is disposed. Removed, the layer disposed or its device lost: disposed
+   * desk sleep; `due(now).hosts` names it), and its door's `wake` draws a frame. A throw in a call of its pass, and a GPU error its
+   * `prepare` or `draw` raises (each in a validation scope of its own), is a STRIKE against it — never against a kind, whatever its name,
+   * nor the layer's `degraded`: the third makes the door `struck`, the pass leaves the frame and is disposed. Removed, the layer disposed or its device lost: disposed
    * after the frame in flight, its door `ended`. A desk remounted is a new desk: the host asks again. A name is unique on a desk while
    * its door stands (refused, struck and ended doors free it): a second throws, as do a program with no name or no `create`; a door asked
    * of a desk disposed or failed is `ended` from the start.
@@ -601,9 +602,10 @@ export interface DeskLayerHandle {
    * clock (`Infinity`: never on its own) — the reflector's, the drivers' (now while one follows), a kind woken, each kind's `due`,
    * the tray's layers' let-go (`tray`, K7a over K5a) and the raster queue's waiting asks (`rasters`, K6b: now while any wait). A
    * MISSING kind (petition I24) is a row of `kinds` whatever it declares: `KIND_MISSING` (−1 — no time; it is never due, nothing of
-   * it runs), and `at` never counts it.
+   * it runs), and `at` never counts it. `hosts` (petition I63): each host's pass that stands, by its name — its own `due`, `Infinity`
+   * while it is made or says none; a door refused, struck or ended is no row.
    */
-  due(now: number): { readonly at: number; readonly reflector: number; readonly drivers: number; readonly following: readonly string[]; readonly woken: readonly string[]; readonly kinds: Readonly<Record<string, number>>; readonly tray: number; readonly rasters: number };
+  due(now: number): { readonly at: number; readonly reflector: number; readonly drivers: number; readonly following: readonly string[]; readonly woken: readonly string[]; readonly kinds: Readonly<Record<string, number>>; readonly hosts: Readonly<Record<string, number>>; readonly tray: number; readonly rasters: number };
   geometryOf(e: Entity): unknown | undefined;
   fluxOf(e: Entity): ObjectFlux | undefined;
   lastInputs(): GroundFrameInputs | null;
@@ -815,7 +817,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     /** Inside a frame — the flush's render, a capture's encoding: a pass is never disposed in one (`HostPassDoor.remove`). */
     let inFrame = false;
     const letGoAfter: HostDoorState[] = [];
-    /** A host's throws in a frame (the ground's `threw` under `host:<name>`), struck once its frame is done, with the kinds'. */
+    /** A host's throws and GPU errors (the ground's `RenderBoundary.host`), struck once their frame is done, with the kinds'. */
     const hostUnstruck: { readonly name: string; readonly call: string; readonly err: unknown }[] = [];
     /** The ground's hosts made again from the doors that stand ready, in registration order — between frames. */
     const seatHosts = (): void => {
@@ -881,11 +883,16 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       let t = Number.POSITIVE_INFINITY;
       for (let i = 0; i < hostDoors.length; i++) {
         const d = hostDoors[i] as HostDoorState;
-        if (d.state !== "ready" || d.pass?.due === undefined) continue;
-        try { const at = d.pass.due(now); if (at < t) t = at; }
-        catch (err) { strikeHost(d, "due", err); if (hostDoors[i] !== d) i -= 1; }
+        const at = hostDue(d, now);
+        if (hostDoors[i] !== d) i -= 1;   // (struck asking: off the list)
+        else if (at < t) t = at;
       }
       return t;
+    };
+    /** One door's `due` (`Infinity` while it is made, or says none) — a throw a strike, never due. */
+    const hostDue = (d: HostDoorState, now: number): number => {
+      if (d.state !== "ready" || d.pass?.due === undefined) return Number.POSITIVE_INFINITY;
+      try { return d.pass.due(now); } catch (err) { strikeHost(d, "due", err); return Number.POSITIVE_INFINITY; }
     };
     /** A door's pass made (petition I63 — `createHostPass`, its own error scope) on the ground in hand, once: `ready` and drawn from the next frame, or `refused`. */
     const makeHost = (d: HostDoorState): void => {
@@ -1486,11 +1493,12 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
           // them; a GPU error a slot's scope caught with more than one kind asked is said, and each kind's own scope kept a while — a repeat
           // is the kind's
           const boundary: RenderBoundary = {
-            // a host's pass is said as `host:<name>` (petition I63): its strikes are its door's, never a kind's
-            threw: (kind, call, err) => {
-              const host = kind.startsWith("host:") ? kind.slice(5) : undefined;
-              if (host !== undefined && hostDoors.some((d) => d.name === host)) hostUnstruck.push({ name: host, call, err });
-              else strikeLater(kind, call, err);
+            threw: strikeLater,
+            // a host's pass (petition I63) through a call of its own: its strikes are its door's, never a kind's — struck once its frame
+            // is done; a GPU error answered after the frame wakes a sleeping desk for it, as a kind's does
+            host: (name, call, err) => {
+              hostUnstruck.push({ name, call, err });
+              if (!inFrame) frame?.wake("desk:host");
             },
             scopes: "slot",
             device: g.device,
@@ -1707,7 +1715,10 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         // the drivers with something to follow NOW (their `idle` asked — a rig's question, never the loop's)
         const busy: string[] = [];
         for (const [type, d] of drivers) if (d.idle?.() !== true) busy.push(type);
-        return { at: deskDue(now), reflector: compose.due(now), drivers: following ? now : Number.POSITIVE_INFINITY, following: busy, woken: [...woken], kinds, tray: ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY, rasters: rasters.size > 0 ? now : Number.POSITIVE_INFINITY };
+        // each host's pass that stands, by its name (petition I63): its own `due` — `Infinity` while it is made, or says none
+        const hosts: Record<string, number> = {};
+        for (const d of [...hostDoors]) { const at = hostDue(d, now); if (hostDoors.includes(d)) hosts[d.name] = at; }
+        return { at: deskDue(now), reflector: compose.due(now), drivers: following ? now : Number.POSITIVE_INFINITY, following: busy, woken: [...woken], kinds, hosts, tray: ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY, rasters: rasters.size > 0 ? now : Number.POSITIVE_INFINITY };
       },
       geometryOf: (e) => builder.geometryOf(e),
       fluxOf: (e) => builder.fluxOf(e),
