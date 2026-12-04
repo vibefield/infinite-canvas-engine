@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defineWidget, type Entity, p } from "@ice/core";
 import { instrumentMemory } from "../src/gpu-memory";
 import type { HostFrame, HostPassProgram } from "../src/host-pass";
+import type { MarkFrame } from "../src/marks/layout";
 import { createStill, kindPalette, STILL_PALETTE, type StillOptions, type StillStage } from "../src/index";
 import type { KindPass } from "../src/kind";
 import type { KindLocal, ObjectKind, ObjectRect } from "../src/kinds/world";
@@ -388,8 +389,11 @@ describe("createStill({ services }) — a still that draws a kind's writing (pet
 const HOST: Paint = [250, 200, 20, 255];
 const HOST_PIPELINE = "host/band";
 
-/** A host that paints the top half of `entity`'s frame as the builder drew it (world units, through its frame's view), and keeps a buffer of its own. */
-function bandHost(name: string, entity: () => Entity | undefined, seen: HostFrame[], create?: "throw"): HostPassProgram {
+/**
+ * A host that paints the top half of `entity`'s frame as the builder drew it (world units, through its frame's view), and keeps a buffer of
+ * its own; each frame it is handed is recorded with the entity's frame it was told THEN (the frame's `frameOf` is the frame's alone).
+ */
+function bandHost(name: string, entity: () => Entity | undefined, seen: { readonly frame: HostFrame; readonly of: MarkFrame | undefined }[], create?: "throw"): HostPassProgram {
   return {
     name,
     create: async (device) => {
@@ -399,9 +403,9 @@ function bandHost(name: string, entity: () => Entity | undefined, seen: HostFram
       let rect: readonly [number, number, number, number] | null = null;
       return {
         prepare(_encoder, frame) {
-          seen.push(frame);
           const e = entity();
           const f = e === undefined ? undefined : frame.frameOf(e);
+          seen.push({ frame, of: f });
           if (f === undefined) { rect = null; return 0; }
           const { camX, camY, zoom, dpr } = frame.view;
           const k = zoom * dpr;
@@ -430,7 +434,7 @@ describe("createStill({ hostPasses }) — a host's own drawing in a still (petit
     gpu.paints.set(HOST_PIPELINE, HOST);
     const Stub = stubObject();
     let e: Entity | undefined;
-    const seen: HostFrame[] = [];
+    const seen: { readonly frame: HostFrame; readonly of: MarkFrame | undefined }[] = [];
     const still = await createStill({
       device: gpu.device, format: "bgra8unorm", size: { width: 40, height: 30 }, dpr: 2, objects: [Stub],
       hostPasses: [bandHost("band", () => e, seen)],
@@ -442,10 +446,10 @@ describe("createStill({ hostPasses }) — a host's own drawing in a still (petit
     expect(hostMisses).toBe(0);
     expect([...still.rgba.subarray((34 * 80 + 40) * 4, (34 * 80 + 40) * 4 + 4)]).toEqual([...STUB]);
     expect([...still.rgba.subarray((5 * 80 + 5) * 4, (5 * 80 + 5) * 4 + 4)]).toEqual([...MAT]);
-    expect(seen.map((f) => ({ target: f.target, now: f.now, view: f.view, size: f.size, capture: f.capture }))).toEqual([
+    expect(seen.map(({ frame: f }) => ({ target: f.target, now: f.now, view: f.view, size: f.size, capture: f.capture }))).toEqual([
       { target: "capture", now: 0, view: { camX: -20, camY: -15, zoom: 1, width: 40, height: 30, dpr: 2 }, size: { w: 80, h: 60 }, capture: { marks: true } },
     ]);
-    expect(seen[0]?.frameOf(e as Entity)).toEqual({ cx: 0, cy: 0, hx: 6, hy: 4, angle: 0, r: 0 });
+    expect(seen[0]?.of).toEqual({ cx: 0, cy: 0, hx: 6, hy: 4, angle: 0, r: 0 });
     expect(gpu.ledger.read()).toMatchObject({ total: 0, textures: 0, buffers: 0 });
   });
 
