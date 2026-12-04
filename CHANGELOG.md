@@ -6,11 +6,14 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
-**A host's own drawing inside the desk's frame (petition I63).** A host that drew over the desk did it on a canvas of its own
-laid over the desk's: a frame late on the camera, blind to the mat's light, over the desk's marks and drawer. Now it hands the
-desk a program and is drawn in the desk's own frame — over every object, the live insides and the rulers, under the marks and the
-drawer — in every target a frame or a capture draws, woken and paced by its own `due`, and watched as a kind is. Nothing changes
-for a desk with no host's pass; `### Changed` says what a caller of 0.23.0 that builds a frame or a boundary by hand notices.
+## [0.24.0] — 2026-12-04
+
+**A host's own drawing inside the desk's frame (petition I63), released on `latest`.** A host that drew over the desk did it
+on a canvas of its own laid over the desk's: a frame late on the camera, blind to the mat's light, over the desk's marks and
+drawer. Now it hands the desk a program and is drawn in the desk's own frame — over every object, the live insides and the
+rulers, under the marks and the drawer — in every target a frame or a capture draws, woken and paced by its own `due`, and
+watched as a kind is. Nothing changes for a desk with no host's pass; `### Changed` says what a caller of 0.23.0 that builds
+a frame or a boundary by hand notices.
 
 ### Added
 
