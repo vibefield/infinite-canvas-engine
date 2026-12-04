@@ -331,7 +331,7 @@ async function drawStill(opts: StillOptions, plan: StillPlan): Promise<Still> {
       ...(built.outgoing !== undefined ? { outgoing: built.outgoing } : {}),
       theme,
     };
-    const passes = { root: desk.root, pool: desk.pool, grid: built.grid, marks: null, hold: null, tray: null, traySlots: null };
+    const passes = { root: desk.root, pool: desk.pool, grid: built.grid, marks: null, hold: null, tray: null, traySlots: null, hosts: [] };
     pushScopes(device);
     let shot: CaptureBytes | undefined;
     let threw: { readonly err: unknown } | null = null;

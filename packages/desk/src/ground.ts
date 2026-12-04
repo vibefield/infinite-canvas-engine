@@ -16,6 +16,8 @@
 // each registers a PROGRAM (kind.ts) — its name, its stratum, its pass made on the
 // root's mat — and the ground hands each slot's pass of that kind the kind's
 // records and draws them in ranges. A new kind is added without touching this file.
+// Over the slots, under the desk's chrome: the HOSTS' PASSES (petition I63, host-pass.ts) — a host's own drawing inside the
+// frame, the underlays' twin above the objects — then the marks and the drawer.
 //
 // A frame is a TREE of slots (PORTAL.md §2.2). The root slot is the desk the
 // camera is on; a mini mat whose face passes the gate carries a NESTED slot —
@@ -51,6 +53,7 @@ import { spawnInside, swapToMissing } from "./missing/slots";
 import { beginPass, Target } from "./engine/target";
 import { HoldPass } from "./hold/focus";
 import type { HoldShaders } from "./hold/shaders";
+import type { HostFrame, HostPass } from "./host-pass";
 import { type KindExtra, type KindPass, type KindProgram, type RenderTarget, type SlotContext, STRATA, type StratumName } from "./kind";
 import { boxOf, type View } from "./lattice/lod";
 import type { MatLight } from "./mat/night";
@@ -58,7 +61,7 @@ import { DEFAULT_GRID, dressGrid, type GridConfig, type GridStats, gridStats, ty
 import { type SlotLight, STILL_MAT_FRAME } from "./mat/layout";
 import { CuttingMat } from "./mat/mat-pass";
 import type { MatShaders } from "./mat/shaders";
-import { type MarksInput, unselectedMarks } from "./marks/layout";
+import { type MarkFrame, type MarksInput, unselectedMarks } from "./marks/layout";
 import { MarksPass } from "./marks/pass";
 import type { MarksShaders } from "./marks/shaders";
 import { type TrayFrameInputs, TrayPass } from "./tray/pass";
@@ -251,6 +254,12 @@ export interface GroundFrameInputs extends SlotInputs {
   readonly held?: HeldFrameInputs;
   /** The pegboard drawer this frame (design-017 — the renderer's flux: its slide, its shown scroll), over the marks; absent = none. Never drawn over the hand. */
   readonly tray?: TrayFrameInputs;
+  /**
+   * What the HOSTS' PASSES are told of this frame beyond its views (petition I63 — `HostFrame`), opaque to the ground, which stays
+   * world-free: the clock the desk's kinds were ticked on, the object in hand (or flying home) and its carry, and each object's
+   * silhouette as drawn (world units). Absent (the oracle, a still with no host): a host is told 0, no hand and no frames.
+   */
+  readonly host?: { readonly now: number; readonly held?: { readonly entity: number; readonly e: number }; frameOf(entity: number): MarkFrame | undefined };
 }
 
 export interface GroundStats extends GridStats {
@@ -911,6 +920,103 @@ export interface FramePasses {
   readonly hold: HoldPass | null;
   readonly tray: TrayPass | null;
   readonly traySlots: TraySlotSource | null;
+  /**
+   * THE HOSTS' PASSES (petition I63), in registration order — each its program's name (what its faults are said under, `host:<name>`)
+   * and its pass: drawn in the ROOT's pass after every slot and before the marks, in every target a frame or a capture draws. None:
+   * `[]` (the oracle's, a still with no host's).
+   */
+  readonly hosts: readonly { readonly name: string; readonly pass: HostPass }[];
+}
+
+/** A frame's hosts that will draw into one target, and the names of those this frame draws nothing more of (their call threw). */
+interface HostRun {
+  readonly drawn: readonly { readonly name: string; readonly pass: HostPass }[];
+  readonly skip: Set<string>;
+}
+
+/** The frames a host is told nothing of: no host inputs (the oracle's, a still's). */
+const NO_FRAME = (): undefined => undefined;
+/** A frame with no host (the desk's at rest with none, the oracle's): nothing drawn, nothing allocated. */
+const NO_HOSTS: HostRun = { drawn: [], skip: new Set() };
+
+/**
+ * What one target of one frame hands the hosts (petition I63, `HostFrame`): its target and view (THIS target's camera, box and dpr),
+ * its attachment's size, the light and the theme its objects were lit by, the marks the marks pass lays over it (none in a held frame),
+ * a capture's own word — and from the frame's host inputs the clock, the hand and the objects' frames.
+ */
+function hostFrame(inputs: GroundFrameInputs, target: RenderTarget, view: View & { readonly dpr: number }, size: { readonly w: number; readonly h: number }, theme: GroundTheme, marks: MarksInput | undefined, held: boolean, capture?: { readonly marks: boolean }): HostFrame {
+  const h = inputs.host;
+  return {
+    target, now: h?.now ?? 0, view, size, light: theme.matLight, theme, marks, frameOf: h?.frameOf ?? NO_FRAME,
+    ...(capture !== undefined ? { capture } : {}),
+    ...(held && h?.held !== undefined ? { held: h.held } : {}),
+  };
+}
+
+/**
+ * THE HOSTS, PREPARED for one target before its pass begins (petition I63): each in registration order, asked inside the kind boundary
+ * as a kind's run is (M24 LT3, `RenderBoundary`) — a throw is handed to `threw` under `host:<name>`, what the host left open in the
+ * encoder is closed (encoder-guard.ts), and the frame draws nothing more of it (`skip`, the frame's: a held frame's next targets skip it
+ * too). With no boundary a throw leaves the frame, as the desk's own passes' do. A host that prepares 0 is not asked to draw.
+ */
+function prepareHosts(encoder: GPUCommandEncoder, hosts: FramePasses["hosts"], frame: () => HostFrame, boundary: RenderBoundary | undefined, skipped?: Set<string>): HostRun {
+  if (hosts.length === 0) return NO_HOSTS;
+  const skip = skipped ?? new Set<string>();
+  const f = frame();
+  const guard = boundary !== undefined ? guardEncoder(encoder) : undefined;
+  const drawn: { readonly name: string; readonly pass: HostPass }[] = [];
+  for (const h of hosts) {
+    if (skip.has(h.name)) continue;
+    if (boundary === undefined) { if (h.pass.prepare(encoder, f) > 0) drawn.push(h); continue; }
+    const mark = guard?.mark();
+    try { if (h.pass.prepare(encoder, f) > 0) drawn.push(h); }
+    catch (err) {
+      if (mark !== undefined) guard?.unwind(mark);
+      boundary.threw(`host:${h.name}`, "prepare", err);
+      skip.add(h.name);
+    }
+  }
+  return { drawn, skip };
+}
+
+/**
+ * THE HOSTS, DRAWN into the target's open pass (petition I63), the scissor and the viewport the whole attachment on entry: each inside the
+ * kind boundary — a throw handed to `threw` under `host:<name>`, what it left open in the pass popped back — and the scissor and the
+ * viewport set to the whole attachment again after each (a host may narrow either).
+ */
+function drawHosts(pass: GPURenderPassEncoder, encoder: GPUCommandEncoder, size: { readonly w: number; readonly h: number }, run: HostRun, boundary: RenderBoundary | undefined): void {
+  if (run.drawn.length === 0) return;
+  const guard = boundary !== undefined ? guardEncoder(encoder) : undefined;
+  for (const h of run.drawn) {
+    if (run.skip.has(h.name)) continue;
+    if (boundary === undefined) h.pass.draw(pass);
+    else {
+      const mark = guard?.mark();
+      try { h.pass.draw(pass); }
+      catch (err) {
+        if (mark !== undefined) guard?.unwind(mark);
+        boundary.threw(`host:${h.name}`, "draw", err);
+        run.skip.add(h.name);
+      }
+    }
+    pass.setScissorRect(0, 0, size.w, size.h);
+    pass.setViewport(0, 0, size.w, size.h, 0, 1);
+  }
+}
+
+/**
+ * What the hosts' drawing in the held desk COPY depends on beyond the desk's own stamp (petition I63): each host's `copyStamp`, by its
+ * name — asked inside the kind boundary (a throw is the host's: the frame draws nothing more of it). "" with no host that says one.
+ */
+function hostsStamp(hosts: FramePasses["hosts"], boundary: RenderBoundary | undefined, skip: Set<string>): string {
+  let stamp = "";
+  for (const h of hosts) {
+    if (h.pass.copyStamp === undefined || skip.has(h.name)) continue;
+    if (boundary === undefined) { stamp += `|${h.name}=${h.pass.copyStamp()}`; continue; }
+    try { stamp += `|${h.name}=${h.pass.copyStamp()}`; }
+    catch (err) { boundary.threw(`host:${h.name}`, "copyStamp", err); skip.add(h.name); }
+  }
+  return stamp;
 }
 
 /** What `encodeFrame` recorded: the frame's stats (`Ground.render`'s answer), the prepared tree, and the marks it laid (0: none). */
@@ -926,17 +1032,22 @@ export interface EncodedFrame {
  * lays no quad; what the tray carries draws whatever the slide — a ghost grows, or flies home, past it), the slot tree, the marks,
  * then ONE render pass — the frame stratum by stratum, the marks over every slot and stratum (stratum 5; `drawFrame` left the
  * scissor on the whole view), the pegboard drawer over them (design-017: the dim, its shadow, the board, the specimens — K5a).
- * The caller submits. `target` marks what the slots are prepared for (D7, `RenderTarget`); absent, the frame's.
+ * The HOSTS' PASSES (petition I63) are prepared after the marks and drawn between the slots and the marks: over every object, the live
+ * insides and the rulers, under the desk's chrome and the drawer. The caller submits. `target` marks what the slots and the hosts are
+ * prepared for (D7, `RenderTarget`); absent, the frame's. `capture` — a capture's own word on the marks (petition I40), told the hosts.
  */
-export function encodeFrame(encoder: GPUCommandEncoder, passes: FramePasses, inputs: GroundFrameInputs, into: HeldInto, target?: RenderTarget): EncodedFrame {
-  const { root, pool, grid, marks, tray, traySlots } = passes;
+export function encodeFrame(encoder: GPUCommandEncoder, passes: FramePasses, inputs: GroundFrameInputs, into: HeldInto, target?: RenderTarget, capture?: { readonly marks: boolean }): EncodedFrame {
+  const { root, pool, grid, marks, tray, traySlots, hosts } = passes;
   const trayed = inputs.tray !== undefined && tray !== null ? tray.prepare(inputs.view, inputs.theme, inputs.grid ?? grid, inputs.mat, inputs.tray) : 0;
   const prepared = prepareFrame(encoder, root, pool, inputs, grid, target, inputs.tray !== undefined ? (traySlots ?? undefined) : undefined);
   const marked = marks !== null ? marks.prepare(inputs.marks, trayed > 0 && tray !== null ? { view: inputs.view, tags: tagsOf(inputs.tray), night: inputs.theme.matLight.night } : undefined) : 0;
   const bg = inputs.theme.canvasBg;
   const size = into.size();
+  const boundary = root.boundary;
+  const run = prepareHosts(encoder, hosts, () => hostFrame(inputs, target ?? "frame", inputs.view, size, inputs.theme, marks !== null ? inputs.marks : undefined, false, capture), boundary);
   const pass = beginPass(encoder, into.view(), [bg[0], bg[1], bg[2], 1], "ground");
   const drawn = drawFrame(pass, size, inputs.view.dpr, prepared.incoming, prepared.outgoing);
+  drawHosts(pass, encoder, size, run, boundary);
   if (marked > 0) marks?.draw(pass);
   if ((trayed > 0 || prepared.carried !== undefined) && tray !== null) drawTray(pass, size, inputs.view.dpr, tray, prepared.tray, marks, prepared.carried);
   pass.end();
@@ -964,6 +1075,12 @@ export class Ground {
   readonly tray: TrayPass | null;
   /** The tray's specimens' slots (K5a) — one per specimen, made as the tray first shows each; null with no tray. */
   readonly traySlots: TraySlots | null;
+  /**
+   * THE HOSTS' PASSES on this ground (petition I63 — `FramePasses.hosts`), in registration order, drawn from the next frame on: the
+   * host that made them (the layer's `hostPass` doors) adds and removes them between frames, never inside one, and disposes them —
+   * the ground draws them and owns none (as `Underlay`).
+   */
+  readonly hosts: { readonly name: string; readonly pass: HostPass }[] = [];
   /** The desk copy's cache (D4b): the stamp it was made for and the stats of that frame. */
   private readonly heldCache: HeldCache = { stamp: null, stats: null, copies: 0 };
   /** How many desk copies the hand has made so far (D4b) — a rig's witness that the blurred desk is made once per settled state. */
@@ -1045,7 +1162,7 @@ export class Ground {
   render(inputs: GroundFrameInputs): GroundStats {
     // the hand (D4b): at a carry above 0 the frame is the desk out of focus with the held object over it; at 0 it is the rest frame
     const held = inputs.held;
-    if (held !== undefined && held.e > 0 && this.hold !== null) return this.said(renderHeldFrame(this.device, this.hold, this.root, this.pool, this.grid, this.surface, inputs, held, this.heldCache));
+    if (held !== undefined && held.e > 0 && this.hold !== null) return this.said(renderHeldFrame(this.device, this.hold, this.root, this.pool, this.grid, this.surface, inputs, held, this.heldCache, "hold", this.hosts));
     // the hold is over: the passes give the desk copy's own state back, once — the next pick-up makes its copy afresh (D7)
     if (this.heldCache.stamp !== null) {
       this.heldCache.stamp = null;
@@ -1116,23 +1233,33 @@ export interface HeldInto { view(): GPUTextureView; size(): { readonly w: number
  *     slot), the hand's light (the day's by night, as the carry rises);
  *  3. the FRAME: the desk out of focus (the sharp copy mixed toward the blurred one by the carry, dimmed), then the hand over it
  *     through the reading light. Two fullscreen draws; the marks stay quiet (the builder hands none).
+ * THE HOSTS' PASSES (petition I63, `hosts`) draw in each: into the copy after its slots (blurred with it) — the copy's stamp joined with
+ * each host's `copyStamp` — into the hand's target after the object, and into the frame after the composite (`capture`'s target, with
+ * its word on the marks, when a capture asked); each target's own view, size and light, and no marks.
  * Returns the desk copy's stats (the frame's objects behind the hand). `label` names the encoders (`hold`; a capture's
  * `capture` — the pass instrument closes a profiler frame at the `hold` encoder's submit, and a capture is not a frame).
  */
-export function renderHeldFrame(device: GPUDevice, hold: HoldPass, root: SlotSet, pool: SlotPool, grid: GridConfig, into: HeldInto, inputs: GroundFrameInputs, held: HeldFrameInputs, cache: HeldCache, label = "hold"): GroundStats {
+export function renderHeldFrame(device: GPUDevice, hold: HoldPass, root: SlotSet, pool: SlotPool, grid: GridConfig, into: HeldInto, inputs: GroundFrameInputs, held: HeldFrameInputs, cache: HeldCache, label = "hold", hosts: FramePasses["hosts"] = NO_HOSTS.drawn, capture?: { readonly marks: boolean }): GroundStats {
   const size = into.size();
   const dpr = inputs.view.dpr;
   const bg = inputs.theme.canvasBg;
+  const boundary = root.boundary;
+  // the hosts this held frame draws nothing more of (their call threw) — made only with a host to ask
+  const skip = hosts.length > 0 ? new Set<string>() : NO_HOSTS.skip;
+  const stamp = hosts.length > 0 ? held.stamp + hostsStamp(hosts, boundary, skip) : held.stamp;
   const remade = hold.fit(size.w, size.h);
-  if (remade || cache.stamp !== held.stamp) {
-    cache.stamp = held.stamp;
+  if (remade || cache.stamp !== stamp) {
+    cache.stamp = stamp;
     cache.copies += 1;
     const encoder = device.createCommandEncoder({ label: `${label}/copy` });
     const { held: _held, marks: _marks, ...rest } = inputs;
     const copy: GroundFrameInputs = { ...rest, view: { ...inputs.view, dpr: dpr / 2 } };
     const prepared = prepareFrame(encoder, root, pool, copy, grid, "copy");   // the copy's own state in the passes that keep one (D7)
+    const copySize = { w: hold.desk.width, h: hold.desk.height };
+    const run = prepareHosts(encoder, hosts, () => hostFrame(inputs, "copy", copy.view, copySize, inputs.theme, undefined, true), boundary, skip);
     const pass = beginPass(encoder, hold.desk.view, [bg[0], bg[1], bg[2], 1], `${label}/copy`);
-    const drawn = drawFrame(pass, { w: hold.desk.width, h: hold.desk.height }, dpr / 2, prepared.incoming, prepared.outgoing);
+    const drawn = drawFrame(pass, copySize, dpr / 2, prepared.incoming, prepared.outgoing);
+    drawHosts(pass, encoder, copySize, run, boundary);
     pass.end();
     hold.blur(encoder, (held.blur * dpr) / 2);
     device.queue.submit([encoder.finish()]);
@@ -1141,11 +1268,17 @@ export function renderHeldFrame(device: GPUDevice, hold: HoldPass, root: SlotSet
   const encoder = device.createCommandEncoder({ label });
   const handInputs: GroundFrameInputs = { view: held.view, grid: held.grid, objects: [held.object, ...(held.riders ?? [])], theme: { ...inputs.theme, matLight: held.light } };
   const hand = prepareFrame(encoder, root, pool, handInputs, held.grid, "hand");   // (K9 R4: the passes re-ask what the copy has bound)
+  const handRun = prepareHosts(encoder, hosts, () => hostFrame(inputs, "hand", held.view, size, handInputs.theme, undefined, true), boundary, skip);
   const handPass = beginPass(encoder, hold.hand.view, [0, 0, 0, 0], `${label}/hand`);
   drawSlot(handPass, size, dpr, { ...hand.incoming, bare: true });
+  drawHosts(handPass, encoder, size, handRun, boundary);
   handPass.end();
+  // (the root view block holds the HAND's camera now — written above, landing with this encoder's submit before the frame's pass runs:
+  // a host maps the world to the frame's target from its `HostFrame.view`, never from `u` — host-pass.ts's first hazard)
+  const frameRun = prepareHosts(encoder, hosts, () => hostFrame(inputs, capture !== undefined ? "capture" : "frame", inputs.view, size, inputs.theme, undefined, true, capture), boundary, skip);
   const pass = beginPass(encoder, into.view(), [bg[0], bg[1], bg[2], 1], label);
   hold.composite(pass, { e: held.e, dim: held.dim, saturate: held.filter.saturate, brightness: held.filter.brightness });
+  drawHosts(pass, encoder, size, frameRun, boundary);
   pass.end();
   device.queue.submit([encoder.finish()]);
   return cache.stats ?? { k0: 0, fade: 0, wind: false, kinds: hand.kinds, outgoing: null, portals: 0 };
@@ -1165,7 +1298,8 @@ export interface CaptureOptions {
    * The selection's marks drawn (`true`, the default — the frame as presented) or not (`false`, petition I40 — "Send to…"'s still
    * of the objects): `false` draws THIS capture with `unselectedMarks` (marks/layout.ts) — no brackets, knobs, union, vellum,
    * guides or rulers' extent; a taped object's tape and the tray's tags stay — so a selected object's still is the unselected
-   * object's, byte for byte. The selection, the world and the presented frame are not touched.
+   * object's, byte for byte. The selection, the world and the presented frame are not touched. The hosts' passes are told it
+   * (`HostFrame.capture`, petition I63): what a host draws over the desk is its own to leave out.
    */
   readonly marks?: boolean;
 }
@@ -1262,13 +1396,13 @@ export async function captureFrame(device: GPUDevice, passes: FramePasses, forma
     const copy = (encoder: GPUCommandEncoder): void => { encoder.copyTextureToBuffer({ texture: still.texture, origin: [box.x, box.y] }, { buffer: readback, bytesPerRow: rowBytes }, [box.w, box.h]); };
     if (frame.held !== undefined && frame.held.e > 0 && passes.hold !== null) {
       // the hand (D4b): the held frame's own path — its encoders submitted inside it, named for the capture — then the copy out
-      renderHeldFrame(device, passes.hold, passes.root, passes.pool, passes.grid, into, frame, frame.held, cache, "capture");
+      renderHeldFrame(device, passes.hold, passes.root, passes.pool, passes.grid, into, frame, frame.held, cache, "capture", passes.hosts, { marks: opts.marks !== false });
       const encoder = device.createCommandEncoder({ label: "capture/read" });
       copy(encoder);
       device.queue.submit([encoder.finish()]);
     } else {
       const encoder = device.createCommandEncoder({ label: "capture" });
-      encodeFrame(encoder, passes, frame, into, "capture");
+      encodeFrame(encoder, passes, frame, into, "capture", { marks: opts.marks !== false });
       copy(encoder);
       device.queue.submit([encoder.finish()]);
     }

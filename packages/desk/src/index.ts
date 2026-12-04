@@ -12,6 +12,11 @@
 // Node too — host/ touches the DOM only when called, never at module scope (pack:audit imports every
 // entry in Node).
 export * from "./ground";
+// A HOST'S PASS (petition I63): a host's own drawing inside the desk's frame, over the objects and under the marks — what a host's
+// program is, what each target of a frame hands it, and the door a desk layer's handle hands back (`DeskLayerHandle.hostPass`)
+export type { HostFrame, HostPass, HostPassDoor, HostPassProgram, HostPassState } from "./host-pass";
+// …and the marks' own geometry a host draws beside them: an object's frame under a camera, and how far a selection's pencil stands
+export { frameOnScreen, selectionGeometry } from "./marks/layout";
 export * from "./tray/index";
 export * from "./host/index";
 export * from "./compose/index";

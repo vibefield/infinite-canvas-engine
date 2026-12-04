@@ -860,8 +860,8 @@ export async function createOracleDesk({ device, format, text, assets, hand, log
     return samplePic;
   }
 
-  /** The desk's passes as the ground's `encodeFrame` and `captureFrame` take them (ground.ts `FramePasses`) — the root slot on the scene's root grid. */
-  const passesOn = (rootGrid) => ({ root: rootSlot, pool, grid: rootGrid, marks, hold, tray, traySlots });
+  /** The desk's passes as the ground's `encodeFrame` and `captureFrame` take them (ground.ts `FramePasses`) — the root slot on the scene's root grid, no host's pass (petition I63). */
+  const passesOn = (rootGrid) => ({ root: rootSlot, pool, grid: rootGrid, marks, hold, tray, traySlots, hosts: [] });
 
   /**
    * A REST still's inputs (petition I23 — one builder of a scene's inputs for `encode` and `captureOf`): the desk reset for the scene
