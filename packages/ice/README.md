@@ -18,11 +18,11 @@ an archetype ECS with reactivity and opt-in Loro-CRDT durable + presence layers.
 > `./desk`, `./desk/engine`, `./desk/objects` are new. The full list is the changelog's
 > `### Removed` under the 0.14.0 release.
 
-**0.23.0** gives the desk a pen and makes its ink editable (petitions I59 and I60): the
-handwriting is read from a baked atlas in each kind's own shader (`/desk/bake` bakes a face),
-and the words on a written object are selected, copied, pasted, written in another pen,
-highlighted, struck through and underlined. The changelog's `### Changed` under 0.23.0 says
-what a caller of 0.22.0 notices.
+**0.24.0** lets a host draw inside the desk's frame (petition I63): the host hands the desk a
+program (`hostPass`), and its pass is drawn over every object, the live insides and the rulers,
+under the marks and the drawer, in every target a frame or a capture draws, woken and paced by its
+own `due`. The changelog's `### Changed` under 0.24.0 says what a caller of 0.23.0 that builds a
+frame or a boundary by hand notices.
 
 ```sh
 pnpm add @vibecook/ice react react-dom     # react/react-dom are optional peers
