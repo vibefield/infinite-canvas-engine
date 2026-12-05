@@ -6,10 +6,13 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
-**The pegboard in walnut (petition I64).** A host may mount the drawer's board in oiled walnut — round holes drilled blind on a
-square pitch, every specimen's name carved into the wood and filled, edge to edge if it asks — hold a set the board shows even when
-it hangs nothing, read the specimen under the pointer, and keep the holes off its own words on the board. Nothing changes for a desk
-that asks for none of it: the hardboard's program, its blocks, its anchor and every golden are what they were.
+## [0.25.0] — 2026-12-05
+
+**The pegboard in walnut (petition I64), released on `latest`.** A host may mount the drawer's board in oiled walnut — round
+holes drilled blind on a square pitch, every specimen's name carved into the wood and filled, edge to edge if it asks — hold
+a set the board shows even when it hangs nothing, read the specimen under the pointer, and keep the holes off its own words
+on the board. Nothing changes for a desk that asks for none of it: the hardboard's program, its blocks, its anchor and every
+golden are what they were.
 
 ### Added
 
