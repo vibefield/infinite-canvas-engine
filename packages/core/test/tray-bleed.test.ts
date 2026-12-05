@@ -52,7 +52,7 @@ function rig(lay?: { readonly x: number; readonly w: number }) {
   let now = 1000;
   const step = (n = 1): void => { for (let i = 0; i < n; i++) { now += 16; ce.step(now); } };
   const shown = (): number => { const e = trayEntity(ce.world); return e === undefined ? 0 : ce.world.read(e, Tray).scroll; };
-  const frame = (): TrayScreenFrame => ({ x: 0, y: trayOpen(ce.world) ? 348 : 588, w: 800, h: 252, p: trayOpen(ce.world) ? 1 : 0, max: 0, pitch: 40, scroll: shown(), ...(lay !== undefined ? { lay } : {}) } as TrayScreenFrame);
+  const frame = (): TrayScreenFrame => ({ x: 0, y: trayOpen(ce.world) ? 348 : 588, w: 800, h: 252, p: trayOpen(ce.world) ? 1 : 0, max: 0, pitch: 40, scroll: shown(), ...(lay !== undefined ? { lay } : {}) });
   ce.stack.trayPose.current = { frame };
   const tray = (): Entity => { const e = trayEntity(ce.world); if (e === undefined) throw new Error("no tray"); return e; };
   const laid = (type: string) => {
