@@ -26,3 +26,19 @@ export const TrayUniforms = defineStruct("TrayUniforms", [
   ["keepEdge", "vec4f"], // …and the punched fibre's 9 · 18 · 36
   ["fade", "vec4f"],      // the content's fade under the header (design-018 §4, R4): its band F, the clear header H above it, CSS px; a host's foot inset (I21; 0 none); its fade band, CSS px
 ]);
+
+/**
+ * Petition I64 — THE WALNUT BOARD'S own block (wood.wgsl `w`), beside the tray's (whose view, rect, carry, dim, shape, lamp, shadows
+ * and fades it shares): the wood's look and bands (tray/wood.ts `WALNUT_LOOK`), the drill (lattice.ts `DRILL`).
+ */
+export const WoodUniforms = defineStruct("WoodUniforms", [
+  ["early", "vec4f"],           // the earlywood (sRGB), the rings' pitch (CSS px)
+  ["late", "vec4f"],            // the latewood (sRGB), its share
+  ["pore", "vec4f"],            // the pores (sRGB), their share
+  ["figure", "vec4f"],          // the grain's wander (rings), the tone's share, the streaks', the board's seed
+  ["offset", "vec4f"],          // the wood's offsets across and down (CSS px), the edge's light (its share of the relief at the outline), —
+  ["bands", "array<vec4f, 7>"], // each band, in wood.ts `WoodBands`' order: its cells a CSS px across, then n and d (n/d cells a pitch), —
+  ["drill", "vec4f"],           // a hole's radius, its chamfer, its depth (CSS px), the first drilled row
+  ["drill2", "vec4f"],          // the side margin (CSS px in from each side; < 0 — none), —, —, —
+  ["floor", "vec4f"],           // a hole's floor: in the board's shade, lit; at its wall, at its middle
+]);

@@ -76,7 +76,7 @@ describe("the wood's lattice (tray/wood.ts — wood.wgsl's arithmetic on the CPU
 
   it("carries each band exactly: d rows further down a band is n cells further at the very same fraction — 10⁶ and 2²⁸ rows down", () => {
     expect(W.woodY).toBeTypeOf("function");
-    const bands = Object.values(W.woodBands(12, P) as Record<string, { x: number; n: number; d: number }>);
+    const bands = Object.values(W.woodBands(12, P));
     for (const b of bands) {
       for (const m of [1, 1_000_000, 2 ** 28 / 64]) {
         for (const [R, fy, off] of [[0, 0.1, 97], [3, 0.55, 97 - 13.25], [-2, 0.9, 120.5], [11, 0, 84]] as const) {
@@ -91,14 +91,14 @@ describe("the wood's lattice (tray/wood.ts — wood.wgsl's arithmetic on the CPU
 
   it("is continuous down the board: across a row's boundary a band's cell and fraction run on", () => {
     expect(W.woodBands).toBeTypeOf("function");
-    for (const b of Object.values(W.woodBands(12, P) as Record<string, { x: number; n: number; d: number }>)) {
+    for (const b of Object.values(W.woodBands(12, P))) {
       const before = W.woodY(1_000_006, 1 - 2 ** -20, 97, b, P);
       const after = W.woodY(1_000_007, 0, 97, b, P);
       expect(Math.abs(after.i + after.f - (before.i + before.f))).toBeLessThan(1e-4 * b.n);
     }
   });
 
-  it("a scroll of Δ moves the wood by exactly Δ: under a pixel, the wood that was Δ px lower — at any depth", () => {
+  it("a scroll of Δ moves the wood by Δ: under a pixel, the wood that was Δ px lower — at any depth, to the ninth digit", () => {
     expect(W.woodAt).toBeTypeOf("function");
     const texels = hashTexels();
     for (const S of [0, 13.3, 1e6 * P + 5.5]) {
@@ -106,7 +106,11 @@ describe("the wood's lattice (tray/wood.ts — wood.wgsl's arithmetic on the CPU
         for (const [x, y] of [[-300.5, 3.5], [0, 120], [212.25, 351]] as const) {
           const moved = pointAt(0, y, P, carry(S + d, P));
           const there = pointAt(0, y + d, P, carry(S, P));
-          expect(W.woodAt(texels, x, moved.R, moved.fy, 0.5)).toEqual(W.woodAt(texels, x, there.R, there.fy, 0.5));
+          // the two carries split the same depth into whole rows and a fraction apart (a million rows down, a double's fraction of
+          // the row holds ~10 digits), so they agree to the ninth — a byte of the face is 1/255
+          const a = W.woodAt(texels, x, moved.R, moved.fy, 0.5);
+          const b = W.woodAt(texels, x, there.R, there.fy, 0.5);
+          for (let i = 0; i < 3; i++) expect(Math.abs((a[i] as number) - (b[i] as number))).toBeLessThan(1e-9);
         }
       }
     }
@@ -155,14 +159,18 @@ describe("the wood's lattice (tray/wood.ts — wood.wgsl's arithmetic on the CPU
 });
 
 describe("the walnut's program (tray/shaders.ts)", () => {
-  it("is made beside the hardboard's when the mount asks — the kit, the tray's record and the wood's, tray.wgsl by name, the hardboard's entry for its quads", () => {
+  it("is made beside the hardboard's when the mount asks — the kit, the tray's record and the wood's, tray.wgsl by name, the hardboard's entry for its layout and quads", () => {
     expect(Object.values(TRAY_SHADER_FILES).filter((f) => !f.startsWith("tray/"))).toEqual([]);
     const c = trayShaders(shaderText, { walnut: true }) as ReturnType<typeof trayShaders> & { walnut?: Parameters<typeof compose>[0] };
     expect(c.walnut).toBeDefined();
     const w = c.walnut as Parameters<typeof compose>[0];
     expect((w.structs ?? []).map((s) => s.name)).toEqual(["MatUniforms", "TrayUniforms", "WoodUniforms"]);
-    expect((w.modules ?? []).map((m) => m.label)).toEqual([KIT_WGSL_FILES.sdf, KIT_WGSL_FILES.light, "tray/tray.wgsl", "tray/wood.wgsl", "tray/tray-pass.wgsl"]);
-    expect(w.entry.label).toBe("tray/wood-pass.wgsl");
+    expect((w.modules ?? []).map((m) => m.label)).toEqual([KIT_WGSL_FILES.sdf, KIT_WGSL_FILES.light, "tray/tray.wgsl", "tray/wood.wgsl"]);
+    // a module declares no binding (engine/shader.ts), so the hardboard's entry is laid first in the walnut's, token for token
+    const files = shaderText({ trayPass: "tray/tray-pass.wgsl", woodPass: "tray/wood-pass.wgsl" });
+    expect(w.entry.label).toBe("tray/tray-pass.wgsl + tray/wood-pass.wgsl");
+    expect(w.entry.text).toBe(`${files.trayPass}\n${files.woodPass}`);
+    expect(() => compose(w)).not.toThrow();
   });
 
   it("leaves the hardboard's program as it was, byte for byte — asked for or not, the walnut's is a text of its own", () => {

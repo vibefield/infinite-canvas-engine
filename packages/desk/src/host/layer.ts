@@ -78,7 +78,7 @@ import { createGpuProfiler, type GpuProfiler } from "../gpu-profiler";
 import { instrumentSubmits, type SubmitInstrument } from "../submit-instrument";
 import type { GroundTheme, Palette } from "../theme";
 import { surface } from "./surface";
-import { DRAWER, type TrayOptions } from "../tray/drawer";
+import { DRAWER, shapeOf, type TrayOptions } from "../tray/drawer";
 import type { TrayFluxState, TrayPin } from "../tray/flux";
 import type { TrayLaid } from "../tray/pass";
 import { trayShaders } from "../tray/shaders";
@@ -112,7 +112,9 @@ export interface DeskLayerOptions {
    * THE DRAWER as the host's chrome needs it (petition I21), read at the mount: its `foot` inset, CSS px (0) — the pegboard's laid
    * content ends this far above the board's bottom edge (the face's clip ends there, the veil lays the plain board over it and feathers
    * out over `DRAWER.fade` above it — the header's mirror), where a host's line floats over the board; the scroll's range grows by it,
-   * so the last line is still reached; the board runs to its edge. A finite number ≥ 0; absent, 0.
+   * so the last line is still reached; the board runs to its edge. A finite number ≥ 0; absent, 0. And (petition I64) its `board`:
+   * `"walnut"` — the walnut's program is made at the mount beside the hardboard's and the drawer draws it; absent or `"hardboard"`, the
+   * hardboard as ever; anything else is refused here, by its name.
    */
   readonly tray?: TrayOptions;
   /**
@@ -738,6 +740,12 @@ function hostNumber(name: string, v: number | undefined): number | undefined {
   return v;
 }
 
+/** The board a host names (petition I64): the hardboard (absent) or the walnut — anything else refused at the mount, by its name. */
+function boardOf(board: unknown): TrayOptions["board"] {
+  if (board === undefined || board === "hardboard" || board === "walnut") return board;
+  throw new Error(`[ice] deskLayer: \`tray.board\` is ${JSON.stringify(board) ?? String(board)} — "hardboard" or "walnut"`);
+}
+
 /** The hand as the host set it (I20): the reserves the builder fits by (undefined: `HOLD`'s) and the bar's travel the anchor carries. */
 function holdOf(hold: HoldOptions | undefined): { readonly reserves: HoldReserves | undefined; readonly travelMs: number | undefined } {
   const top = hostNumber("hold.top", hold?.top);
@@ -777,6 +785,9 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     const hold = holdOf(opts.hold);
     const foot = hostNumber("tray.foot", opts.tray?.foot);
     const footFade = hostNumber("tray.footFade", opts.tray?.footFade);
+    const board = boardOf(opts.tray?.board);
+    /** The drawer as the host set it (I21, I64), as the reflector, its flux and the anchor read it. */
+    const trayOpts: TrayOptions = { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}), ...(board === "walnut" ? { board } : {}) };
     const cursors = opts.cursors !== false;   // the host's word on the room's other people (I26), told it on the handle
     const canvas = doc.createElement("canvas");
     canvas.style.position = "absolute";
@@ -1159,7 +1170,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       const h = builder.hand();
       return {
         open: trayOpen(world),
-        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + DRAWER.arris, h: DRAWER.header } },
+        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + shapeOf(trayOpts).edge, h: DRAWER.header } },
         view: { width: vp?.w ?? 0, height: vp?.h ?? 0 },
         night: compose.theme().matLight.night,
         held: h !== undefined && !h.landing,
@@ -1198,7 +1209,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       attach: { resize: (w, h) => { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } } },
       theme: opts.theme, palette: opts.palette, grid, locals,
       ...(opts.maxDpr !== undefined ? { maxDpr: opts.maxDpr } : {}),
-      ...(foot !== undefined || footFade !== undefined ? { tray: { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}) } } : {}),
+      ...(Object.keys(trayOpts).length > 0 ? { tray: trayOpts } : {}),
       ...(opts.name !== undefined ? { name: opts.name } : {}),
       // a frame asked for outside the flush — a pin, an ink landing, the ground arriving, a theme: a sleeping loop wakes (K7a)
       onWake: (reason) => frame?.wake(`desk:${reason}`),
@@ -1516,7 +1527,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
             },
           };
           renderBoundary = boundary;
-          const made = await Ground.create({ device: g.device, surface: surface(g.device, canvas), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds, marks: marksShaders(shaderText(MARKS_SHADER_FILES)), hold: holdShaders(shaderText(HOLD_SHADER_FILES)), tray: trayShaders(shaderText), boundary, ...(events.onError !== undefined ? { onError: events.onError } : {}) });
+          const made = await Ground.create({ device: g.device, surface: surface(g.device, canvas), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds, marks: marksShaders(shaderText(MARKS_SHADER_FILES)), hold: holdShaders(shaderText(HOLD_SHADER_FILES)), tray: trayShaders(shaderText, { walnut: board === "walnut" }), boundary, ...(events.onError !== undefined ? { onError: events.onError } : {}) });
           if (disposed || ended) { made.dispose(); return; }
           boot.compiled = performance.now() - mountedAt;
           made.mat.setNoise(blueNoise());   // the desk's own noise; the plates are the app's (`setPlate`)

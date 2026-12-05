@@ -341,6 +341,33 @@ export const TRAY = {
 } as const;
 
 /**
+ * THE WALNUT BOARD (petition I64, 2026-12-05) — the drawer's other board, a host's choice at the mount (`deskLayer({ tray: { board:
+ * "walnut" } })`): solid walnut, oiled and matte, under the desk's light — lit flat, a flat face is drawn at its bytes (the paper's
+ * law), by night the Moon's. The petition's reference board (kind-pegboard.js `WOODS.walnut`, `INK.walnut`, `wood_albedo`): the
+ * EARLYWOOD and the LATEWOOD of its rings at the latewood's `share`, its open PORES at theirs; the rings' pitch (CSS px), how far the
+ * grain wanders (rings), the board's slow tone and the streaks along its grain (each a ± share of the colour); the board's seed and
+ * the offsets of its wood (CSS px). The NAMES carved into it (I64-c) are filled with `ink` at `cover`; the cut darkens the wood by `cut`
+ * and its walls take `relief` of the cover's slope under the board's lamp.
+ */
+export const WALNUT = {
+  early: { token: "I64 — walnut's earlywood, oiled, lit flat", css: "#6b4d3a" },
+  late: { token: "I64 — walnut's latewood", css: "#4b3426" },
+  pore: { token: "I64 — walnut's open pores", css: "#2e1f17" },
+  ink: { token: "I64 — the carved names' fill, bone", css: "#eee5d5" },
+  share: 0.55,
+  pores: 0.32,
+  ring: 12,
+  warp: 1.2,
+  tone: 0.09,
+  streak: 0.09,
+  seed: 7,
+  offset: [311, 97] as const,
+  cover: 0.92,
+  relief: 0.6,
+  cut: 0.16,
+} as const;
+
+/**
  * THE MISSING FACE (petition I24 — missing/): what the desk draws for an object NOTHING can draw — its kind refused at create or
  * quarantined at three strikes (faults.ts), or its type without a kind on this desk. Faint and square to the mat, the size of the
  * object's box, and no text (the kind's name is said in the notice, never on the desk): a wash of the desk's ink, its hatching at 45°
