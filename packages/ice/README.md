@@ -18,11 +18,11 @@ an archetype ECS with reactivity and opt-in Loro-CRDT durable + presence layers.
 > `./desk`, `./desk/engine`, `./desk/objects` are new. The full list is the changelog's
 > `### Removed` under the 0.14.0 release.
 
-**0.24.0** lets a host draw inside the desk's frame (petition I63): the host hands the desk a
-program (`hostPass`), and its pass is drawn over every object, the live insides and the rulers,
-under the marks and the drawer, in every target a frame or a capture draws, woken and paced by its
-own `due`. The changelog's `### Changed` under 0.24.0 says what a caller of 0.23.0 that builds a
-frame or a boundary by hand notices.
+**0.25.0** puts the drawer's board in oiled walnut (petition I64): round holes drilled blind on a
+square pitch, edge to edge if the host asks, every specimen's name carved into the wood and filled
+(`tray: { board: "walnut", bleed, nameFont }`), and the doors a host's chrome over the board needs:
+a set it holds even when it hangs nothing, the specimen under the pointer, and rects on the face
+where no hole is drilled. Nothing changes for a desk that asks for none of it.
 
 ```sh
 pnpm add @vibecook/ice react react-dom     # react/react-dom are optional peers
