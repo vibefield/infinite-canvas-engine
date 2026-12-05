@@ -21,33 +21,39 @@ const SHEETS = [0, 1].map((i) =>
     tray: { label: `S${i}`, category: "a", order: i, hang: { w: 110, h: 110, accessory: "hook", pegs: [[0, -0.5]] } },
   }),
 );
-type Hovered = { readonly id: string; readonly rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null } | null;
 
 describe("the hovered specimen (petition I64-e)", () => {
   it("is the specimen under the pointer, where the last frame drew its object — told through subscribe; off it, or the drawer shut, null", async () => {
     const m = await mountLayer(SHEETS);
     try {
-      m.toSleep();
+      // the test's own clock, a frame each step: the drawer's slide (340 ms) runs out
+      let clock = performance.now();
+      const settle = (n = 40): void => { for (let i = 0; i < n; i++) { clock += 16; m.ce.engine.step(clock); } };
+      settle();
       m.handle.tray.open();
-      m.toSleep();
-      const hovered = (): Hovered => (m.handle.tray.anchor() as unknown as { hovered?: Hovered }).hovered as Hovered;
+      settle();
+      const hovered = () => m.handle.tray.anchor().hovered;
       expect(hovered()).toBeNull();
       const [seen] = m.handle.tray.state().specimens;
       if (seen === undefined) throw new Error("no specimen drawn");
       let told = 0;
       const stop = m.handle.tray.subscribe(() => { told += 1; });
-      const move = (x: number, y: number): void => { m.ce.stack.queue.enqueue({ kind: "move", pointerId: "mouse", device: "mouse", screenX: x, screenY: y, buttons: 0, mods: NO_MODS }); m.toSleep(); };
+      const move = (x: number, y: number): void => { m.ce.stack.queue.enqueue({ kind: "move", pointerId: "mouse", device: "mouse", screenX: x, screenY: y, buttons: 0, mods: NO_MODS }); settle(); };
+      /** The specimen's object as the last frame drew it (the hover lifts it). */
+      const drawn = (type: string) => { const f = m.handle.tray.state().specimens.find((q) => q.type === type); return f === undefined ? null : { x0: f.object.x0, y0: f.object.y0, x1: f.object.x1, y1: f.object.y1 }; };
       move((seen.object.x0 + seen.object.x1) / 2, (seen.object.y0 + seen.object.y1) / 2);
-      expect(hovered()).toEqual({ id: seen.type, rect: { x0: seen.object.x0, y0: seen.object.y0, x1: seen.object.x1, y1: seen.object.y1 } });
+      expect(hovered()).toEqual({ id: seen.type, rect: drawn(seen.type) });
+      expect(hovered()?.rect).not.toBeNull();
       expect(told).toBeGreaterThan(0);
-      // off every specimen, on the board's face: none
-      move(4, m.handle.tray.anchor().drawer?.header.y ?? 0);
+      // off every specimen, on the board's face under its header: none
+      const drawer = m.handle.tray.anchor().drawer;
+      move((drawer?.x ?? 0) + 2, (drawer?.header.y ?? 0) + (drawer?.header.h ?? 0) + 2);
       expect(hovered()).toBeNull();
       // over it again, then the drawer shut: none
       move((seen.object.x0 + seen.object.x1) / 2, (seen.object.y0 + seen.object.y1) / 2);
       expect(hovered()?.id).toBe(seen.type);
       m.handle.tray.close();
-      m.toSleep();
+      settle();
       expect(hovered()).toBeNull();
       stop();
     } finally { m.dispose(); }

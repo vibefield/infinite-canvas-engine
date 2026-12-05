@@ -387,6 +387,12 @@ export interface TrayAnchor {
    * does, from `rect`.
    */
   readonly focused: { readonly id: string; readonly rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null } | null;
+  /**
+   * Petition I64 — THE HOVERED SPECIMEN: the type of the specimen the pointer is over (`id` — core's `Tray.hover`) and its object as the
+   * last frame drew it (`rect`, CSS px — the fit inside its hang; null while it is not drawn), as `focused` says the focused one; null
+   * with none under the pointer, or the drawer shut. Published after each frame that moved it, so a host draws its chip from it.
+   */
+  readonly hovered: { readonly id: string; readonly rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null } | null;
 }
 
 export interface DeskTrayDoor {
@@ -1185,11 +1191,20 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     // the tray bar's source (design-018 §5): the drawer as the last frame drew it, and what its chips show — published after each frame
     // that moved it, as the menu's anchor is (the slide is drawn frame by frame, so the bar rides it exactly; at rest nothing is drawn)
     // the board's keyboard focus (I37): the focused specimen's object as the last frame drew it (none drawn: the drawer shut, or no frame)
-    const focusedOf = (): TrayAnchor["focused"] => {
-      const id = trayFocus(world);
-      if (id === "") return null;
+    /** A specimen by its type and its object as the last frame drew it (null while it is not drawn) — what `focused` and `hovered` say. */
+    const specimenOf = (id: string): NonNullable<TrayAnchor["focused"]> => {
       const seen = compose.traySpecimens().find((f) => f.type === id);
       return { id, rect: seen === undefined ? null : { x0: seen.object.x0, y0: seen.object.y0, x1: seen.object.x1, y1: seen.object.y1 } };
+    };
+    const focusedOf = (): TrayAnchor["focused"] => {
+      const id = trayFocus(world);
+      return id === "" ? null : specimenOf(id);
+    };
+    // the hovered specimen (I64): the pointer's, while the drawer is out (core's hover, "" — none)
+    const hoveredOf = (): TrayAnchor["hovered"] => {
+      const e = trayEntity(world);
+      const id = e === undefined || !trayOpen(world) ? "" : (world.get(e, Tray)?.hover ?? "");
+      return id === "" ? null : specimenOf(id);
     };
     const trayAnchorOf = (): TrayAnchor => {
       const f = compose.tray.frame();
@@ -1206,6 +1221,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         categories: trayCategories(world),
         only: trayOnly(world),
         focused: focusedOf(),
+        hovered: hoveredOf(),
       };
     };
     const trayListeners = new Set<() => void>();
