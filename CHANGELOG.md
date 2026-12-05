@@ -6,6 +6,49 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
+**The pegboard in walnut (petition I64).** A host may mount the drawer's board in oiled walnut — round holes drilled blind on a
+square pitch, every specimen's name carved into the wood and filled, edge to edge if it asks — hold a set the board shows even when
+it hangs nothing, read the specimen under the pointer, and keep the holes off its own words on the board. Nothing changes for a desk
+that asks for none of it: the hardboard's program, its blocks, its anchor and every golden are what they were.
+
+### Added
+
+<!-- petition I64 — the pegboard in walnut: the wood, round drilled holes, edge to edge, carved names, a held set, the hovered specimen, a host's clear rects (2026-12-05; VibeField) -->
+- **THE WALNUT BOARD — `deskLayer({ tray: { board: "walnut" } })` (`@vibecook/ice/desk`)** (petition I64). Oiled walnut under the
+  desk's light — earlywood and latewood, rings, a warp, streaks and pores, every band read on a lattice carried with the board's
+  scroll, so the grain is the same at any depth (byte for byte a million rows down) — its eased edge (2 px, lit 0.35), round holes
+  drilled blind on a square pitch centred on the board (Ø 7.6, a 1.4 chamfer, 5 deep, the floor lit where the lamp's ray clears the
+  rim; none above the header and its fade, none within half a pitch of a side), the desk's colour law by day and its Moon by night.
+  A program of its own, made at the mount beside the hardboard's (`trayShaders(text, { walnut: true })`; the hardboard's text is
+  untouched). `WALNUT` (theme), `WOOD_DRAWER`, `DRILL`, `WALNUT_LOOK`; the CPU twin `woodAt`, `woodBands`, `woodY`, `woodHole`,
+  `woodDrilled`, `woodHoleShade`. `packages/desk/test/tray-wood.test.ts`; Dawn: `tray-wood.dawn.test.ts`.
+- **EDGE TO EDGE — `tray: { board: "walnut", bleed: true }`** (petition I64): the board spans the view, square at the top, its holes
+  running off both sides evenly, under its own shadows (room σ 10 α 0.16, lamp σ 16 α 0.10 pushed 3); the specimens still hang in the
+  middle, at most 1120 wide (`drawerLay`). `@ice/core`: `TrayScreenFrame.lay` and `layBandOf` — the lay lays across the band and
+  reads a pointer's board point from its left edge. `anchor().drawer.lay` says the band edge to edge. A bleed on the hardboard, or one
+  that is not a boolean, is refused at the mount. `bleeds`, `shapeOf`, `TrayShape`, `drawerRect(vw, vh, p, bleed)`.
+  `packages/core/test/tray-bleed.test.ts`, `packages/desk/test/tray-bleed.test.ts`; Dawn: `tray-bleed.dawn.test.ts`.
+- **THE CARVED NAMES — `tray: { board: "walnut", nameFont }`** (petition I64): on the walnut every specimen's name, as given, is
+  carved into the wood — 0.16 deep, its walls lit by the board's lamp (relief 0.6) — and filled bone at 0.92 taking the grain's tone,
+  in the host's sans at 600 10.5 px tracked 0.25, centred where the hardboard's tape is and half a px lower; no hole is drilled within
+  7.2 px of a name's box. Text reaches the GPU as an ATLAS through a raster seam: `NameRaster` under its key `TRAY_NAMES` (a host
+  lends its own), else the desk's own `nameRaster({ family, document })` — Canvas 2D on an OffscreenCanvas, waiting for its face (no
+  names until the font set has it, then a frame); with no canvas (Node) it cuts nothing and the board is drawn without names. `NAME`,
+  `NAME_LOOK`, `nameFont`, `NamesAtlas`, `NameCell`, `NameMeasure`, `packNames`, `namesOf`, `nameKeepOut`, `carvedAt`,
+  `NAME_FAMILY`; `TrayFrameInputs.names`, `TrayLaid.names`, `TrayPass.drawNames`. The hardboard's tape and pill are unchanged.
+  `packages/desk/test/tray-names.test.ts`; Dawn: `tray-names.dawn.test.ts`.
+- **A HELD SET — `handle.tray.only(types, { hold: true })`; `@ice/core`'s `setTrayOnly(world, types, { hold: true })`** (petition
+  I64): a set the host holds is never dropped — an empty one, or one that hangs nothing, lays an EMPTY face; `anchor().only` says it
+  (`[]` for the empty one), the category reads "", `focus` walks what hangs; `null` clears it. A set without the hold keeps the drop
+  rule. `Tray.hold`. `packages/core/test/tray-hold.test.ts`, `packages/desk/test/tray-hold.test.ts`.
+- **THE HOVERED SPECIMEN — `anchor().hovered: { id, rect } | null`** (petition I64): the specimen under the pointer and its object as
+  the last frame drew it, beside `focused`, published after each frame that moved it. `packages/desk/test/tray-hovered.test.ts`.
+- **A HOST'S CLEAR RECTS — `handle.tray.clear(rects | null)`** (petition I64): rects on the walnut's face, CSS px from the drawer's
+  top-left, where no hole is drilled (each grown as a name's box is) — fixed to the drawer: they slide with it and never scroll with
+  the board; returned as they stand; refused by its name unless four finite numbers in order, and on the hardboard. `clearKeepOut`,
+  `TrayFrameInputs.clear`, `TrayLaid.keep`, `TrayFlux.clear`, `TrayFluxState.clear`. `packages/desk/test/tray-clear.test.ts`; Dawn:
+  `tray-clear.dawn.test.ts`.
+
 ## [0.24.0] — 2026-12-04
 
 **A host's own drawing inside the desk's frame (petition I63), released on `latest`.** A host that drew over the desk did it
