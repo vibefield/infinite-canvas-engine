@@ -1,9 +1,9 @@
 // @vitest-environment node
 // A HELD SET at the desk's door (petition I64, slice I64-d — `handle.tray.only(types, { hold: true })`, core's `setTrayOnly` beside
-// it): a host holds a set while it searches — one that hangs nothing (an empty list, types the frame does not hang) shows an EMPTY face
-// instead of being dropped and showing every object; `anchor().only` says it ([] for the empty one), the category reads "", `focus`
-// walks what hangs (nothing: ""); clearing it shows every object. A set asked without the hold keeps the drop rule (an empty list
-// clears). The hold is a boolean, refused by its name otherwise. The layer mounted on the fake device over objects of the test's own.
+// it): a host holds a set — one that hangs nothing (an empty list, types the frame does not hang) shows an EMPTY face instead of being
+// dropped and showing every object; `anchor().only` says it ([] for the empty one), the category reads "", `focus` walks what hangs
+// (nothing: ""); clearing it shows every object. A set asked without the hold keeps the drop rule (an empty list clears). The hold is a
+// boolean, refused by its name otherwise. The layer mounted on the fake device over objects of the test's own.
 import { p } from "@ice/core";
 import { describe, expect, it } from "vitest";
 import type { KindPass } from "../src/kind";

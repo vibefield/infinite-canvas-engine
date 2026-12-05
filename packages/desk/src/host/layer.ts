@@ -429,9 +429,9 @@ export interface DeskTrayDoor {
    * every set asked here, the next frame publishes the anchor whatever moved: `subscribe` is told the board's answer — `anchor().only`
    * the set, or null when it was dropped — and `focus` walks the lay's record from then, so a host focuses the set's first specimen
    * there. Never durable: a desk remounted on one engine keeps it; a new world — a new engine, a document switch — starts with none.
-   * Petition I64 — `{ hold: true }`: the host HOLDS the set (a search's matches) — it stands whatever the frame hangs of it, never
-   * dropped: an empty list, or types the frame does not hang, lays an EMPTY face (no specimen, the board's wood and holes),
-   * `anchor().only` saying it ([] for the empty one), the category "" and `focus` walking what hangs (nothing: ""); `null` clears it.
+   * Petition I64 — `{ hold: true }`: the host HOLDS the set — it stands whatever the frame hangs of it, never dropped: an empty list,
+   * or types the frame does not hang, lays an EMPTY face (no specimen, the board's wood and holes), `anchor().only` saying it ([] for
+   * the empty one), the category "" and `focus` walking what hangs (nothing: ""); `null` clears it.
    * Throws unless `types` is null or an array of strings, and `hold` absent or a boolean.
    */
   only(types?: readonly string[] | null, opts?: { readonly hold?: boolean }): readonly string[] | null;

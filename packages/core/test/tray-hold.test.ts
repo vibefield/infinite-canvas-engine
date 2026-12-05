@@ -1,9 +1,9 @@
 // @vitest-environment node
-// A HELD SET (petition I64, slice I64-d — `setTrayOnly(world, types, { hold: true })`): a host may hold a set while it searches, so a set
-// that hangs nothing — an empty list, or types the frame does not hang — shows an EMPTY face (no specimen: the holes and the wood) instead
-// of being dropped and showing every object. While it stands the category reads "", `trayOnly` says it (an empty one too), the focus
-// walks what hangs of it (nothing: ""), `ops.layFromTray` refuses what it leaves out and a take whose specimen it leaves out is put back.
-// Clearing it shows every object, as today. A set asked without the hold keeps I54's drop rule. Through the REAL stack; the pose is the
+// A HELD SET (petition I64, slice I64-d — `setTrayOnly(world, types, { hold: true })`): a host may hold a set, so a set that hangs
+// nothing — an empty list, or types the frame does not hang — shows an EMPTY face (no specimen: the holes and the wood) instead of being
+// dropped and showing every object. While it stands the category reads "", `trayOnly` says it (an empty one too), the focus walks what
+// hangs of it (nothing: ""), `ops.layFromTray` refuses what it leaves out and a take whose specimen it leaves out is put back. Clearing
+// it shows every object, as today. A set asked without the hold keeps I54's drop rule. Through the REAL stack; the pose is the
 // renderer's word.
 import { layTray } from "@ice/kernel";
 import { describe, expect, it } from "vitest";

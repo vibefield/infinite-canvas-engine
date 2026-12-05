@@ -262,10 +262,9 @@ export const Tray = defineComponent("Tray", {
    */
   only: field("string", { default: "" }),
   /**
-   * Petition I64 — THE HOLD on the set: true while a host HOLDS it (`setTrayOnly(world, types, { hold: true })` — a search's matches):
-   * then it stands whatever the frame hangs of it, never dropped — an empty one (`only` "[]") or one that hangs nothing shows an EMPTY
-   * face — until the host clears it or says a set without the hold. Written with `only` by `setTrayOnly`, and false wherever `only` is
-   * none.
+   * Petition I64 — THE HOLD on the set: true while a host HOLDS it (`setTrayOnly(world, types, { hold: true })`): then it stands
+   * whatever the frame hangs of it, never dropped — an empty one (`only` "[]") or one that hangs nothing shows an EMPTY face — until
+   * the host clears it or says a set without the hold. Written with `only` by `setTrayOnly`, and false wherever `only` is none.
    */
   hold: field("bool", { default: false }),
   /**

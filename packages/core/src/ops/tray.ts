@@ -184,10 +184,9 @@ export function trayTypesOf(raw: string | null | undefined): string[] {
  * its count. Never durable: a desk remounted on one engine keeps it; a new world — a new engine, a document switch — starts with none.
  * Throws unless `types` is `null` or an array of strings.
  *
- * Petition I64 — `{ hold: true }`: the host HOLDS the set (a search's matches, while it searches) — it stands whatever the frame hangs of
- * it and is never dropped: an empty list, or types the frame does not hang, shows an EMPTY face (no specimen), the category "" while it
- * stands; `trayOnly` says it as asked (`[]` for the empty one). `null` clears it (every object, as ever); a set said again without the
- * hold lets the hold go.
+ * Petition I64 — `{ hold: true }`: the host HOLDS the set — it stands whatever the frame hangs of it and is never dropped: an empty
+ * list, or types the frame does not hang, shows an EMPTY face (no specimen), the category "" while it stands; `trayOnly` says it as
+ * asked (`[]` for the empty one). `null` clears it (every object, as ever); a set said again without the hold lets the hold go.
  */
 export function setTrayOnly(world: World, types: readonly string[] | null, opts: { readonly hold?: boolean } = {}): void {
   const hold = types !== null && opts.hold === true;
