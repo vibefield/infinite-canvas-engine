@@ -54,8 +54,9 @@ export class WalnutPass {
   private keepBuf: GPUBuffer;
   private atlasTex: GPUTexture;
   private atlas: NamesAtlas | null = null;
-  /** The names placed by the last prepare. */
+  /** The names placed by the last prepare, and the boxes it kept the holes off (screen CSS px). */
   private placed = 0;
+  private boxes: readonly KeepOut[] = [];
   /** Bumped whenever a resource the group binds is made again (the group is remade). */
   private made = 0;
 
@@ -110,6 +111,7 @@ export class WalnutPass {
     const k = frame.atlas === undefined ? 1 : frame.dpr / frame.atlas.ratio;
     this.place(placed.map((n) => ({ at: [n.cx * frame.dpr - n.cell.ax * k, n.cy * frame.dpr - n.cell.ay * k, n.cell.w * k, n.cell.h * k], cell: [n.cell.x, n.cell.y, 1 / k, 0] })), boxes);
     this.placed = placed.length;
+    this.boxes = boxes;
     const look = WALNUT_LOOK;
     const B = look.bands;
     const atlas = this.atlas;
@@ -182,6 +184,9 @@ export class WalnutPass {
 
   /** The names placed by the last prepare. */
   get named(): number { return this.placed; }
+
+  /** The boxes the last prepare kept the holes off (screen CSS px): the names' first, then a host's (I64-f). */
+  get kept(): readonly KeepOut[] { return this.boxes; }
 
   dispose(): void { this.buf.destroy(); this.namesBuf.destroy(); this.keepBuf.destroy(); this.atlasTex.destroy(); }
 }

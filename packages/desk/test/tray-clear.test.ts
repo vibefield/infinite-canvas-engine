@@ -111,28 +111,27 @@ const SHEETS = [0, 1].map((i) =>
     tray: { label: `S${i}`, category: "a", order: i, hang: { w: 110, h: 110, accessory: "hook", pegs: [[0, -0.5]] } },
   }),
 );
-type Clear = (rects?: readonly Box[] | null) => readonly Box[];
 
 describe("the host's clear rects at the door (petition I64-f)", () => {
   it("are kept as asked — returned, the flux's state saying them — and the next frame keeps the holes off them; null clears", async () => {
     const m = await mountLayer(SHEETS, { w: 1200, h: 800, dpr: 1 }, { tray: { board: "walnut" } as never });
     try {
       expect(m.handle.tray.clear).toBeTypeOf("function");
-      const clear = m.handle.tray.clear as unknown as Clear;
+      const clear: typeof m.handle.tray.clear = (rects) => m.handle.tray.clear(rects);
       let clock = performance.now();
       const settle = (n = 40): void => { for (let i = 0; i < n; i++) { clock += 16; m.ce.engine.step(clock); } };
       m.handle.tray.open();
       settle();
       expect(clear()).toEqual([]);
       expect(clear([WORDS])).toEqual([WORDS]);
-      expect((m.handle.tray.state() as unknown as { clear?: readonly Box[] }).clear).toEqual([WORDS]);
+      expect(m.handle.tray.state().clear).toEqual([WORDS]);
       settle(2);
       const d = m.handle.tray.anchor().drawer;
-      const laid = m.handle.tray.state().laid as unknown as { keep?: readonly Box[] } | null;
+      const laid = m.handle.tray.state().laid;
       expect(laid?.keep?.map((b) => near([b.x0, b.y0, b.x1, b.y1]))).toEqual([near(grown(WORDS, { x: d?.x ?? Number.NaN, y: d?.y ?? Number.NaN }))]);
       expect(clear(null)).toEqual([]);
       settle(2);
-      expect((m.handle.tray.state().laid as unknown as { keep?: readonly Box[] } | null)?.keep).toEqual([]);
+      expect(m.handle.tray.state().laid?.keep).toEqual([]);
     } finally { m.dispose(); }
   });
 
@@ -140,7 +139,7 @@ describe("the host's clear rects at the door (petition I64-f)", () => {
     const m = await mountLayer(SHEETS, { w: 1200, h: 800, dpr: 1 }, { tray: { board: "walnut" } as never });
     try {
       expect(m.handle.tray.clear).toBeTypeOf("function");
-      const clear = m.handle.tray.clear as unknown as Clear;
+      const clear: typeof m.handle.tray.clear = (rects) => m.handle.tray.clear(rects);
       clear([WORDS]);
       for (const bad of [[{ x0: 0, y0: 0, x1: 10 }], [{ x0: 0, y0: 0, x1: 10, y1: Number.NaN }], [{ x0: 10, y0: 0, x1: 0, y1: 10 }], "rects", [null]]) {
         expect(() => clear(bad as never)).toThrow("tray.clear");
@@ -150,7 +149,7 @@ describe("the host's clear rects at the door (petition I64-f)", () => {
     const h = await mountLayer(SHEETS);
     try {
       expect(h.handle.tray.clear).toBeTypeOf("function");
-      const clear = h.handle.tray.clear as unknown as Clear;
+      const clear: typeof h.handle.tray.clear = (rects) => h.handle.tray.clear(rects);
       expect(() => clear([WORDS])).toThrow("tray.clear");
       expect(clear([])).toEqual([]);
       expect(clear(null)).toEqual([]);

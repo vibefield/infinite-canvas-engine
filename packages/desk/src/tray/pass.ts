@@ -27,7 +27,7 @@ import { carry, PEG } from "./lattice";
 import { HASH_SIZE, hashTexels } from "./hash";
 import { TrayUniforms } from "./layout";
 import { TRAY_LOOK } from "./look";
-import type { NamesAtlas } from "./names";
+import { clearKeepOut, type KeepOut, type NamesAtlas } from "./names";
 import type { TrayShaders } from "./shaders";
 import type { TrayCarriedFrame, TraySpecimenFrame } from "./specimens";
 import { WalnutPass } from "./walnut-pass";
@@ -47,6 +47,11 @@ export interface TrayFrameInputs extends Omit<TrayOptions, "nameFont"> {
    * drawn specimen's name is carved where the frame draws it. Absent (no raster, its face not landed), the board has no names.
    */
   readonly names?: NamesAtlas;
+  /**
+   * Petition I64-f — a host's CLEAR rects (`handle.tray.clear`), CSS px from the drawer's top-left: no hole is drilled in them (each
+   * grown as a name's box is); fixed to the drawer — they slide with it, never scroll with the board. The walnut's alone.
+   */
+  readonly clear?: readonly KeepOut[];
 }
 
 // the pre-gathered noise, its home tray/hash.ts since petition I64 (the walnut's CPU half reads it too)
@@ -73,6 +78,8 @@ export interface TrayLaid {
   readonly board?: "walnut";
   readonly edge?: number;
   readonly names?: number;
+  /** The boxes the walnut kept its holes off this frame (I64-c, I64-f — screen CSS px): its names' first, then a host's clear rects. */
+  readonly keep?: readonly KeepOut[];
 }
 
 /** A band of F cycles per pitch at a footprint of `fp` pitches per device px: kept while a cycle spans ≥ 4 px, gone at 2 (tray.wgsl's fade). */
@@ -167,7 +174,7 @@ export class TrayPass {
     this.foot = foot;
     const said = walnut ? { board: "walnut" as const, edge: WOOD_DRAWER.edge } : {};
     if (p <= 0) {
-      this.last = { rect, rowBase, frac, dim: 0, ...(foot > 0 ? { foot } : {}), ...said, ...(walnut ? { names: 0 } : {}) };
+      this.last = { rect, rowBase, frac, dim: 0, ...(foot > 0 ? { foot } : {}), ...said, ...(walnut ? { names: 0, keep: [] } : {}) };
       this.quads = 0;
       return 0;
     }
@@ -202,7 +209,8 @@ export class TrayPass {
     };
     this.tray.set(values);
     // the walnut's own (I64): its block, and its carved names where the frame draws its specimens
-    const named = this.wood !== null && walnut ? this.wood.prepare({ dpr: view.dpr, bleed, atlas: inputs.names, specimens: inputs.specimens ?? [] }, P) : 0;
+    // — and a host's clear rects (I64-f) on screen where the drawer is drawn this frame
+    const named = this.wood !== null && walnut ? this.wood.prepare({ dpr: view.dpr, bleed, atlas: inputs.names, specimens: inputs.specimens ?? [], clear: clearKeepOut(inputs.clear ?? [], rect) }, P) : 0;
     const gobo = grid.mat.gobo;
     const noise = frame?.noise ?? [0, 0];
     const light: Partial<Record<MatField, number | readonly number[]>> = {
@@ -215,7 +223,7 @@ export class TrayPass {
     this.upload(this.trayBuf, this.tray.view(), this.sentTray);
     this.upload(this.lightBuf, this.light.view(), this.sentLight);
     this.sent = true;
-    this.last = { rect, rowBase, frac, dim, ...(foot > 0 ? { foot } : {}), ...said, ...(walnut ? { names: named } : {}) };
+    this.last = { rect, rowBase, frac, dim, ...(foot > 0 ? { foot } : {}), ...said, ...(walnut ? { names: named, keep: this.wood?.kept ?? [] } : {}) };
     this.quads = 1;
     return 1;
   }

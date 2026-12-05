@@ -445,6 +445,15 @@ export interface DeskTrayDoor {
    * person's switches says them again for it. Throws unless `types` is an array of strings.
    */
   hide(types?: readonly string[]): readonly string[];
+  /**
+   * Petition I64-f — THE HOST'S CLEAR RECTS: rects on the walnut's face where no hole is drilled (the host's own words on the board),
+   * CSS px from the drawer's top-left (`anchor().drawer`'s x and y) — fixed to the drawer: they slide with it and never scroll with
+   * the board; each kept off as a carved name's box is (grown by a hole's reach and 2 px of air). Set when given (`null`, or `[]`,
+   * clears them), returned as they stand; the next frame keeps them (`state().laid.keep`). Never durable. Throws unless `rects` is null
+   * or an array of `{ x0, y0, x1, y1 }`, four finite numbers with x0 ≤ x1 and y0 ≤ y1 — and for a rect on the hardboard, whose holes
+   * are its own (the walnut's alone: `deskLayer({ tray: { board: "walnut" } })`).
+   */
+  clear(rects?: readonly { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[] | null): readonly { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[];
   /** design-018 §5 — what the bar is placed from, as of the last frame drawn. */
   anchor(): TrayAnchor;
   /**
@@ -765,6 +774,28 @@ function nameFontOf(family: unknown, board: TrayOptions["board"]): string | unde
   if (typeof family !== "string" || family.trim() === "") throw new Error(`[ice] deskLayer: \`tray.nameFont\` is ${JSON.stringify(family) ?? String(family)} — a CSS font family`);
   if (board !== "walnut") throw new Error("[ice] deskLayer: `tray.nameFont` is the face the walnut board's names are carved in — name `tray.board: \"walnut\"` with it (the hardboard's tape keeps its own)");
   return family;
+}
+
+/**
+ * A host's clear rects as it asks them (petition I64-f): null, or an array of `{ x0, y0, x1, y1 }` — four finite numbers, in order —
+ * and on the walnut alone (an empty list is none on either board). Refused by its name, before anything is kept.
+ */
+function clearRectsOf(rects: unknown, board: TrayOptions["board"]): readonly { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[] | null {
+  if (rects === null) return null;
+  const said = (): string => JSON.stringify(rects) ?? String(rects);
+  const rect = (r: unknown): r is { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } => {
+    if (typeof r !== "object" || r === null) return false;
+    const q = r as Record<string, unknown>;
+    const n = [q.x0, q.y0, q.x1, q.y1];
+    return n.every((v) => typeof v === "number" && Number.isFinite(v)) && (q.x0 as number) <= (q.x1 as number) && (q.y0 as number) <= (q.y1 as number);
+  };
+  if (!Array.isArray(rects) || !rects.every(rect)) {
+    throw new Error(`[ice] tray.clear: the rects are ${said()} — null, or an array of { x0, y0, x1, y1 }: CSS px from the drawer's top-left, four finite numbers, x0 ≤ x1 and y0 ≤ y1`);
+  }
+  if (rects.length > 0 && board !== "walnut") {
+    throw new Error("[ice] tray.clear: a clear rect keeps the walnut board's holes off a host's words — mount it with `tray.board: \"walnut\"` (the hardboard's holes are its own)");
+  }
+  return rects;
 }
 
 /** Edge to edge as a host asks it (petition I64): a boolean, and the walnut's alone — the hardboard keeps its sawn border. */
@@ -1841,6 +1872,13 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         hide(types) {
           if (types !== undefined) setTrayHidden(world, types);
           return trayHidden(world);
+        },
+        clear(rects) {
+          if (rects !== undefined) {
+            compose.tray.clear(clearRectsOf(rects, board));
+            compose.wake("tray");
+          }
+          return compose.tray.state().clear;
         },
         anchor: () => trayAnchorOf(),
         subscribe(listener) { trayListeners.add(listener); return () => { trayListeners.delete(listener); }; },

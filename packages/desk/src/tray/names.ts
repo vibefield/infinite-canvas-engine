@@ -140,6 +140,16 @@ export function nameKeepOut(names: readonly PlacedName[]): KeepOut[] {
 }
 
 /**
+ * Petition I64-f — the boxes a HOST clears (`handle.tray.clear`): its rects, CSS px from the drawer's top-left — fixed to the drawer,
+ * so they slide with it and never scroll with the board — on screen where the drawer is drawn (`at`, its top-left), each grown as a
+ * name's box is (a hole's reach and its air): no part of a hole within it.
+ */
+export function clearKeepOut(rects: readonly KeepOut[], at: { readonly x: number; readonly y: number }): KeepOut[] {
+  const reach = DRILL.radius + DRILL.chamfer + DRILL.air;
+  return rects.map((r) => ({ x0: at.x + r.x0 - reach, y0: at.y + r.y0 - reach, x1: at.x + r.x1 + reach, y1: at.y + r.y1 + reach }));
+}
+
+/**
  * The CARVED colour of the wood under a name's `cover` (0…1; sRGB in and out, as wood.ts `woodAt` gives it): cut — darkened by the
  * cut's depth — then filled at the cover's share, the fill taking the grain's tone a little (its share of the wood's own over the
  * earlywood). On a flat floor (the inside of a letter) lit by the lamp it is drawn at exactly these bytes by day.
