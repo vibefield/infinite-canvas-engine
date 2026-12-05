@@ -21,7 +21,7 @@ import { type MatFrame, MatUniforms, NOISE_SIZE } from "../mat/layout";
 import type { MatPass } from "../kit/view";
 import { lightValues } from "../mat/night";
 import type { GroundTheme } from "../theme";
-import { DRAWER, type DrawerRect, drawerRect, shapeOf, type TrayOptions, WOOD_DRAWER } from "./drawer";
+import { bleeds, DRAWER, type DrawerRect, drawerRect, shapeOf, type TrayOptions, WOOD_DRAWER } from "./drawer";
 import { carry, DRILL, PEG } from "./lattice";
 import { HASH_SIZE, hashTexels } from "./hash";
 import { TrayUniforms, WoodUniforms } from "./layout";
@@ -189,7 +189,8 @@ export class TrayPass {
     const walnut = inputs.board === "walnut";
     if (walnut && this.wood === null) throw new Error("[ice] tray: a walnut board needs its program — the ground's tray made from trayShaders(text, { walnut: true }) (petition I64)");
     this.board = walnut ? "walnut" : "hardboard";
-    const rect = drawerRect(view.width, view.height, p);
+    const bleed = bleeds(inputs);
+    const rect = drawerRect(view.width, view.height, p, bleed);
     const { rowBase, frac } = carry(inputs.scroll, P);
     const foot = inputs.foot !== undefined && inputs.foot > 0 ? inputs.foot : 0;
     this.foot = foot;
@@ -229,7 +230,7 @@ export class TrayPass {
       }),
     };
     this.tray.set(values);
-    if (walnut) this.prepareWood(P);
+    if (walnut) this.prepareWood(P, bleed);
     const gobo = grid.mat.gobo;
     const noise = frame?.noise ?? [0, 0];
     const light: Partial<Record<MatField, number | readonly number[]>> = {
@@ -249,10 +250,10 @@ export class TrayPass {
 
   /**
    * The walnut's own block (I64): its wood (tray/wood.ts `WALNUT_LOOK` — the bytes, the figure, the bands on the drawer's pitch), the
-   * eased edge's light, the drill (lattice.ts `DRILL`: the hole and its floor, the first drilled row, half a pitch in from each side) —
-   * uploaded when its bytes move.
+   * eased edge's light, the drill (lattice.ts `DRILL`: the hole and its floor, the first drilled row, half a pitch in from each side —
+   * none edge to edge, where the holes run off both sides) — uploaded when its bytes move.
    */
-  private prepareWood(P: number): void {
+  private prepareWood(P: number, bleed: boolean): void {
     const wood = this.wood as WoodGpu;
     const look = WALNUT_LOOK;
     const B = look.bands;
@@ -263,7 +264,7 @@ export class TrayPass {
       bands: [B.drift, B.drift3, B.ringNoise, B.rings, B.streak, B.tone, B.pores].flatMap(bandValues),
       // the first drilled row: the least whose centre, (row + ½) pitches down, lies at or below the header and its fade
       drill: [DRILL.radius, DRILL.chamfer, DRILL.depth, Math.ceil(DRILL.top / P - 0.5)],
-      drill2: [DRILL.margin, 0, 0, 0],
+      drill2: [bleed ? -1 : DRILL.margin, 0, 0, 0],
       floor: [DRILL.floor[0], DRILL.floor[1], DRILL.wall[0], DRILL.wall[1]],
     };
     wood.block.set(values);

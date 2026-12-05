@@ -65,13 +65,15 @@ export interface TraySpecimenFrame {
 
 /**
  * The drawer this frame, as its flux drew it: the rect and the SHOWN scroll (the band in it) — and a host's foot inset (I21), when it has
- * one; the board's shape (I64 — its corners and its edge, `shapeOf`), when it is not the hardboard's.
+ * one; the board's shape (I64 — its corners and its edge, `shapeOf`), when it is not the hardboard's; the lay's band (I64 — its left
+ * edge on screen, where the specimens hang from, `drawerLay`), when the board runs edge to edge.
  */
 export interface TrayDrawn {
   readonly rect: DrawerRect;
   readonly scroll: number;
   readonly foot?: number;
   readonly shape?: Pick<TrayShape, "radius" | "edge">;
+  readonly lay?: { readonly x: number; readonly w: number };
 }
 
 /** What building the frames needs of the desk: the view, the theme, the root's grid, the kinds' looks, each specimen's hover lift (0 … 1). */
@@ -144,8 +146,10 @@ export function specimenFrames(specimens: readonly TraySpecimen[], drawn: TrayDr
   const grid = trayGrid(env.grid);
   const { width, height, dpr } = env.view;
   const face = faceClip(drawn.rect, height, drawn.foot, drawn.shape);
+  // a specimen's board x is from the lay's left edge (I64: the drawer's own, unless the board runs edge to edge)
+  const lx = drawn.lay?.x ?? drawn.rect.x;
   for (const s of specimens) {
-    const x0 = drawn.rect.x + s.rect.x;
+    const x0 = lx + s.rect.x;
     const y0 = drawn.rect.y + s.rect.y - drawn.scroll;
     const reach = P * 2;
     if (y0 + s.rect.h + reach < face.cy - face.hy || y0 - reach > Math.min(height, face.cy + face.hy)) continue;
@@ -175,7 +179,7 @@ export function specimenFrames(specimens: readonly TraySpecimen[], drawn: TrayDr
     out.push({
       type: s.type, kind: s.kind.name, record, key: s.key, view, grid,
       screen: { x0, y0, x1: x0 + s.rect.w, y1: y0 + s.rect.h },
-      object: { x0: drawn.rect.x + fit.x, y0: drawn.rect.y + fit.y - drawn.scroll, x1: drawn.rect.x + fit.x + fit.w, y1: drawn.rect.y + fit.y + fit.h - drawn.scroll },
+      object: { x0: lx + fit.x, y0: drawn.rect.y + fit.y - drawn.scroll, x1: lx + fit.x + fit.w, y1: drawn.rect.y + fit.y + fit.h - drawn.scroll },
       label: s.label,
     });
   }

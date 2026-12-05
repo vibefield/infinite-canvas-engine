@@ -73,6 +73,12 @@ export interface TrayOptions {
    * (lattice.ts `DRILL`), the desk's light and colour law on it by day and by night (tray/wood.ts, shaders/tray/wood.wgsl).
    */
   readonly board?: "hardboard" | "walnut";
+  /**
+   * Petition I64 — EDGE TO EDGE (the walnut's alone; with the hardboard the mount refuses it — its punched lattice keeps its sawn
+   * border): the board spans the view's whole width, square at the top (`WOOD_DRAWER.bleed`), its holes running off both sides evenly;
+   * the LAY stays where it lays today (`drawerLay` — the middle, whole pitches, at most 1120).
+   */
+  readonly bleed?: boolean;
 }
 
 /**
@@ -86,6 +92,8 @@ export const WOOD_DRAWER = {
   edgeLight: 0.35,
   radius: 14,
   shadow: { room: { sigma: 12, alpha: 0.18 }, lamp: { sigma: 16, alpha: 0.12, push: 5 } },
+  /** Edge to edge (`bleed`): no corner, and shadows that sit closer — the room's lighter, the lamp's pushed less. */
+  bleed: { radius: 0, shadow: { room: { sigma: 10, alpha: 0.16 }, lamp: { sigma: 16, alpha: 0.1, push: 3 } } },
 } as const;
 
 /** The drawer's outline as a board draws it: its top corners' radius, its edge's width, the edge's inner shadow, the shadows it casts (CSS px). */
@@ -99,10 +107,16 @@ export interface TrayShape {
   };
 }
 
-/** The shape of the board a host names (I64): the hardboard's `DRAWER` numbers, or the walnut's (`WOOD_DRAWER`). */
-export function shapeOf(opts: Pick<TrayOptions, "board"> = {}): TrayShape {
+/** Does the board run edge to edge (I64)? The walnut's, asked for: the hardboard never does. */
+export function bleeds(opts: Pick<TrayOptions, "board" | "bleed"> = {}): boolean {
+  return opts.board === "walnut" && opts.bleed === true;
+}
+
+/** The shape of the board a host names (I64): the hardboard's `DRAWER` numbers, or the walnut's (`WOOD_DRAWER`) — floating, or edge to edge. */
+export function shapeOf(opts: Pick<TrayOptions, "board" | "bleed"> = {}): TrayShape {
   if (opts.board !== "walnut") return { radius: DRAWER.radius, edge: DRAWER.arris, inner: DRAWER.inner, shadow: DRAWER.shadow };
-  return { radius: WOOD_DRAWER.radius, edge: WOOD_DRAWER.edge, inner: { alpha: 0, width: 0 }, shadow: WOOD_DRAWER.shadow };
+  const B = bleeds(opts) ? WOOD_DRAWER.bleed : WOOD_DRAWER;
+  return { radius: B.radius, edge: WOOD_DRAWER.edge, inner: { alpha: 0, width: 0 }, shadow: B.shadow };
 }
 
 /**
@@ -129,11 +143,22 @@ export function drawerSize(vw: number, vh: number): { readonly w: number; readon
 
 /**
  * The drawer as drawn at slide `p` (0 closed … 1 open): centred on whole CSS px — open, its bottom flush with the view; closed, wholly
- * below it with its shadows' reach (design-018 §5: no lip — at p 0 nothing of the drawer is on screen, and nothing is drawn).
+ * below it with its shadows' reach (design-018 §5: no lip — at p 0 nothing of the drawer is on screen, and nothing is drawn). Edge to
+ * edge (`bleed`, I64) the board spans the view's whole width, at the same height and slide.
  */
-export function drawerRect(vw: number, vh: number, p: number): DrawerRect {
+export function drawerRect(vw: number, vh: number, p: number, bleed = false): DrawerRect {
   const { w, h } = drawerSize(vw, vh);
-  return { x: Math.round((vw - w) / 2), y: vh + SHADOW_REACH - (h + SHADOW_REACH) * p, w, h };
+  const y = vh + SHADOW_REACH - (h + SHADOW_REACH) * p;
+  return bleed ? { x: 0, y, w: vw, h } : { x: Math.round((vw - w) / 2), y, w, h };
+}
+
+/**
+ * THE LAY's band (petition I64): where the board lays its specimens across, CSS px — its left edge on screen and its width. It is today's
+ * drawer (`drawerRect`'s x and width: the middle, whole pitches, at most 1120) whether the board floats or runs edge to edge.
+ */
+export function drawerLay(vw: number, vh: number): { readonly x: number; readonly w: number } {
+  const { w } = drawerSize(vw, vh);
+  return { x: Math.round((vw - w) / 2), w };
 }
 
 /**

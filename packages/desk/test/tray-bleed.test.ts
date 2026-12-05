@@ -12,7 +12,7 @@
 //     by its name before the page is touched.
 import { createCanvasEngine } from "@ice/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Ground, type GroundFrameInputs } from "../src/ground";
+import { Ground } from "../src/ground";
 import { deskLayer } from "../src/host/layer";
 import * as desk from "../src/index";
 import type { ObjectContext, ObjectKind } from "../src/kinds/world";
@@ -118,7 +118,7 @@ describe("edge to edge on a fake device (tray/pass.ts)", () => {
     (device.queue as { writeBuffer: unknown }).writeBuffer = (buf: { label: string }, _off: number, data: Uint8Array) => { writes.push({ label: buf.label, bytes: new Uint8Array(data) }); };
     const ground = await Ground.create({ device, surface: fakeSurface(2400, 1600), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds: [], tray: trayShaders(shaderText, { walnut: true }) });
     const view = { camX: 0, camY: 0, zoom: 1, width: 1200, height: 800, dpr: 2 };
-    ground.render({ view, theme: DAY, tray: { p: 1, scroll: 0, board: "walnut", bleed: true } as GroundFrameInputs["tray"] });
+    ground.render({ view, theme: DAY, tray: { p: 1, scroll: 0, board: "walnut", bleed: true } });
     const last = (label: string): Uint8Array => { const w = writes.filter((x) => x.label === label).at(-1); if (w === undefined) throw new Error(`no upload to ${label}`); return w.bytes; };
     const t = last("tray/pegboard/uniforms");
     const S = TrayUniforms.slots;

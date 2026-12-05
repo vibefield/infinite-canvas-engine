@@ -53,7 +53,7 @@ import { LAYER_IDLE_MS } from "../kit/layer";
 import { DEFAULT_GRID, type GridConfig } from "../mat/grid";
 import { type GroundTheme, kindPalette, type Palette } from "../theme";
 import { objectKindOf } from "../object";
-import { drawerRect, shapeOf, type TrayOptions } from "../tray/drawer";
+import { bleeds, drawerLay, drawerRect, shapeOf, type TrayOptions } from "../tray/drawer";
 import { createTrayFlux, type TrayFlux } from "../tray/flux";
 import { type CarryGhost, type CarrySpecimen, createTrayCarry, type TrayCarry } from "../tray/carry";
 import { carriedFrame, carrySlot, specimenFrames, type TrayCarriedFrame, type TraySpecimen, type TraySpecimenFrame } from "../tray/specimens";
@@ -82,7 +82,7 @@ export interface DeskReflectorOptions {
   readonly onFrame?: () => void;
   /** The kinds' own state on this desk (`KindLocal`, by kind name): what the tray's carried objects are drawn with, as the builder's are (K5b). */
   readonly locals?: ReadonlyMap<string, KindLocal>;
-  /** The drawer as the host set it (`deskLayer({ tray })`): its foot inset (petition I21), its board (petition I64). */
+  /** The drawer as the host set it (`deskLayer({ tray })`): its foot inset (petition I21), its board and its bleed (petition I64). */
   readonly tray?: TrayOptions;
   /**
    * THE KIND BOUNDARY (petition I24, faults.ts): the tray's specimens and carried copies are recorded through it (a missing kind's are the
@@ -344,7 +344,10 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
         if (specimens.length > 0) {
           ground.warmTray(specimens.map((q) => [q.type, q.kind.name] as const), trayLanded);
           for (const q of specimens) if (q.local !== undefined) faced.set(q.key, { kind: q.kind.name, local: q.local as KindLocal });
-          drawnSpecimens = specimenFrames(specimens, { rect: drawerRect(vp.w, vp.h, trayed.p), scroll: trayed.scroll, ...(trayed.foot !== undefined ? { foot: trayed.foot } : {}), ...(trayed.board === "walnut" ? { shape: shapeOf(trayed) } : {}) }, { view: { width: vp.w, height: vp.h, dpr }, theme, grid, looks, lift: (t) => tray.lift(t), ...(faults !== undefined ? { faults } : {}) });
+          // the drawer as the flux drew it — the walnut's shape (I64), and edge to edge the lay's band the specimens hang across
+          const bleed = bleeds(trayed);
+          const drawn = { rect: drawerRect(vp.w, vp.h, trayed.p, bleed), scroll: trayed.scroll, ...(trayed.foot !== undefined ? { foot: trayed.foot } : {}), ...(trayed.board === "walnut" ? { shape: shapeOf(trayed) } : {}), ...(bleed ? { lay: drawerLay(vp.w, vp.h) } : {}) };
+          drawnSpecimens = specimenFrames(specimens, drawn, { view: { width: vp.w, height: vp.h, dpr }, theme, grid, looks, lift: (t) => tray.lift(t), ...(faults !== undefined ? { faults } : {}) });
           trayed = { ...trayed, specimens: drawnSpecimens };
         }
       }

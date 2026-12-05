@@ -34,7 +34,7 @@
 // source a screen-space selection menu is placed from — the marks' box around the selection as drawn,
 // published after every frame it changed.
 
-import { Camera, closeTray, defineQuery, Editing, type Entity, focusTray, frameParent, heldEntity, InsertGhost, type FramePickSlot, type HeldPoseSlot, type HeldPoseSource, HeldTool, type HeldToolDef, type HeldToolState, type MarqueeBuffer, type MenuActionDef, type MenuActionRange, type MenuActionState, menuActionsFor, type MenuStateSlot, type MenuStateSource, type NavFace, type NavGeometrySlot, NavTransition, NO_ENTITY, openTray, type PointPick, PrefabId, type PresentationTransitionAdapter, readActChoices, readHeldToolState, readMenuActionState, type ReflectorDef, scrollTray, selectedEntities, setTrayCategory, setTrayHidden, setTrayOnly, toggleTray, Tray, trayCategories, trayCategory, type TrayCategory, trayEntity, trayEntryCount, trayFocus, type TrayFocusMove, trayHidden, trayOnly, trayOpen, type TrayPoseSlot, type TrayPoseSource, type TrayScreenFrame, Viewport, type WidgetType, type World } from "@ice/core";
+import { Camera, closeTray, defineQuery, Editing, type Entity, focusTray, frameParent, heldEntity, InsertGhost, type FramePickSlot, type HeldPoseSlot, type HeldPoseSource, HeldTool, type HeldToolDef, layBandOf, type HeldToolState, type MarqueeBuffer, type MenuActionDef, type MenuActionRange, type MenuActionState, menuActionsFor, type MenuStateSlot, type MenuStateSource, type NavFace, type NavGeometrySlot, NavTransition, NO_ENTITY, openTray, type PointPick, PrefabId, type PresentationTransitionAdapter, readActChoices, readHeldToolState, readMenuActionState, type ReflectorDef, scrollTray, selectedEntities, setTrayCategory, setTrayHidden, setTrayOnly, toggleTray, Tray, trayCategories, trayCategory, type TrayCategory, trayEntity, trayEntryCount, trayFocus, type TrayFocusMove, trayHidden, trayOnly, trayOpen, type TrayPoseSlot, type TrayPoseSource, type TrayScreenFrame, Viewport, type WidgetType, type World } from "@ice/core";
 import { screenToWorld } from "@ice/kernel";
 import { flightCamera } from "../nav/flight";
 import { type Ambient, type AmbientMode, type AmbientPin, createAmbient } from "../compose/ambient";
@@ -353,9 +353,10 @@ export interface TrayAnchor {
   /**
    * The drawer's outline as drawn this frame (CSS px; its bottom runs on under the view) and its slide — null before its first frame, or
    * while a pin hides it — and its HEADER (design-018 R4, `DRAWER.header`): the clear band under the edge's inside, from `y` for `h`,
-   * where nothing of the board's content shows and the bar lays its chips.
+   * where nothing of the board's content shows and the bar lays its chips. Petition I64: its LAY — the band the specimens hang across,
+   * its left edge and width (the drawer's own x and w, unless the board runs edge to edge: then the middle, where a floating board lays).
    */
-  readonly drawer: { readonly x: number; readonly y: number; readonly w: number; readonly p: number; readonly header: { readonly y: number; readonly h: number } } | null;
+  readonly drawer: { readonly x: number; readonly y: number; readonly w: number; readonly p: number; readonly header: { readonly y: number; readonly h: number }; readonly lay: { readonly x: number; readonly w: number } } | null;
   readonly view: { readonly width: number; readonly height: number };
   /** The theme's night, 0 day … 1 the Moon (`MatLight.night`): the bar's label tape steps back by it as the specimens' tags do (design-018 R4). */
   readonly night: number;
@@ -746,6 +747,14 @@ function boardOf(board: unknown): TrayOptions["board"] {
   throw new Error(`[ice] deskLayer: \`tray.board\` is ${JSON.stringify(board) ?? String(board)} — "hardboard" or "walnut"`);
 }
 
+/** Edge to edge as a host asks it (petition I64): a boolean, and the walnut's alone — the hardboard keeps its sawn border. */
+function bleedOf(bleed: unknown, board: TrayOptions["board"]): boolean {
+  if (bleed === undefined || bleed === false) return false;
+  if (bleed !== true) throw new Error(`[ice] deskLayer: \`tray.bleed\` is ${JSON.stringify(bleed) ?? String(bleed)} — a boolean`);
+  if (board !== "walnut") throw new Error("[ice] deskLayer: `tray.bleed` runs the walnut board edge to edge — name `tray.board: \"walnut\"` with it (the hardboard keeps its sawn border)");
+  return true;
+}
+
 /** The hand as the host set it (I20): the reserves the builder fits by (undefined: `HOLD`'s) and the bar's travel the anchor carries. */
 function holdOf(hold: HoldOptions | undefined): { readonly reserves: HoldReserves | undefined; readonly travelMs: number | undefined } {
   const top = hostNumber("hold.top", hold?.top);
@@ -786,8 +795,9 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     const foot = hostNumber("tray.foot", opts.tray?.foot);
     const footFade = hostNumber("tray.footFade", opts.tray?.footFade);
     const board = boardOf(opts.tray?.board);
+    const bleed = bleedOf(opts.tray?.bleed, board);
     /** The drawer as the host set it (I21, I64), as the reflector, its flux and the anchor read it. */
-    const trayOpts: TrayOptions = { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}), ...(board === "walnut" ? { board } : {}) };
+    const trayOpts: TrayOptions = { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}), ...(board === "walnut" ? { board } : {}), ...(bleed ? { bleed } : {}) };
     const cursors = opts.cursors !== false;   // the host's word on the room's other people (I26), told it on the handle
     const canvas = doc.createElement("canvas");
     canvas.style.position = "absolute";
@@ -1170,7 +1180,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       const h = builder.hand();
       return {
         open: trayOpen(world),
-        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + shapeOf(trayOpts).edge, h: DRAWER.header } },
+        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + shapeOf(trayOpts).edge, h: DRAWER.header }, lay: layBandOf(f) },
         view: { width: vp?.w ?? 0, height: vp?.h ?? 0 },
         night: compose.theme().matLight.night,
         held: h !== undefined && !h.landing,

@@ -68,7 +68,7 @@ import type { MarksShaders } from "./marks/shaders";
 import { type TrayFrameInputs, TrayPass } from "./tray/pass";
 import type { TrayShaders } from "./tray/shaders";
 import { facePresent, type TrayCarriedFrame, TraySlots } from "./tray/specimens";
-import { DRAWER, drawerRect, shapeOf } from "./tray/drawer";
+import { bleeds, DRAWER, drawerRect, shapeOf } from "./tray/drawer";
 import { boxOfPortal, chainOf, intersectBox, PORTAL_CHAIN, scissorOf, type Presentation } from "./nav/portal";
 import type { GroundTheme } from "./theme";
 
@@ -890,10 +890,10 @@ export function prepareFrame(encoder: GPUCommandEncoder, root: SlotSet, pool: Sl
   };
 }
 
-/** The drawer as its frame inputs lay it (tray/drawer.ts `drawerRect` at the flux's slide). */
+/** The drawer as its frame inputs lay it (tray/drawer.ts `drawerRect` at the flux's slide — the view's width edge to edge, I64). */
 function trayRectOf(inputs: GroundFrameInputs): ReturnType<typeof drawerRect> {
   const t = inputs.tray as TrayFrameInputs;
-  return drawerRect(inputs.view.width, inputs.view.height, Math.min(Math.max(t.p, 0), 1));
+  return drawerRect(inputs.view.width, inputs.view.height, Math.min(Math.max(t.p, 0), 1), bleeds(t));
 }
 
 /**
