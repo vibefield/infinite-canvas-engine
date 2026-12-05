@@ -65,6 +65,7 @@ import type { KindDriver, KindLocal, ObjectDomHost } from "../kinds/world";
 import { worldChildren } from "../compose/children";
 import { BLOB_STORE, type BlobStore, PICTURE_DECODER } from "../kit/blobs";
 import { createServices, type Lent, service } from "../kit/services";
+import { nameRaster } from "./names";
 import { decodePicture } from "./picture";
 import { NO_DOCS, type TypingDocs } from "../docs";
 import { TEXT_RASTER, type TextRaster } from "../kit/raster";
@@ -78,7 +79,8 @@ import { createGpuProfiler, type GpuProfiler } from "../gpu-profiler";
 import { instrumentSubmits, type SubmitInstrument } from "../submit-instrument";
 import type { GroundTheme, Palette } from "../theme";
 import { surface } from "./surface";
-import { DRAWER, type TrayOptions } from "../tray/drawer";
+import { DRAWER, shapeOf, type TrayOptions } from "../tray/drawer";
+import { TRAY_NAMES } from "../tray/names";
 import type { TrayFluxState, TrayPin } from "../tray/flux";
 import type { TrayLaid } from "../tray/pass";
 import { trayShaders } from "../tray/shaders";
@@ -112,7 +114,10 @@ export interface DeskLayerOptions {
    * THE DRAWER as the host's chrome needs it (petition I21), read at the mount: its `foot` inset, CSS px (0) — the pegboard's laid
    * content ends this far above the board's bottom edge (the face's clip ends there, the veil lays the plain board over it and feathers
    * out over `DRAWER.fade` above it — the header's mirror), where a host's line floats over the board; the scroll's range grows by it,
-   * so the last line is still reached; the board runs to its edge. A finite number ≥ 0; absent, 0.
+   * so the last line is still reached; the board runs to its edge. A finite number ≥ 0; absent, 0. And (petition I64) its `board`:
+   * `"walnut"` — the walnut's program is made at the mount beside the hardboard's and the drawer draws it; absent or `"hardboard"`, the
+   * hardboard as ever; anything else is refused here, by its name. With the walnut: `bleed` (edge to edge) and `nameFont` (the family its
+   * carved names are cut in — the desk's own canvas cuts them, unless the host lends its own raster as `TRAY_NAMES`).
    */
   readonly tray?: TrayOptions;
   /**
@@ -351,9 +356,10 @@ export interface TrayAnchor {
   /**
    * The drawer's outline as drawn this frame (CSS px; its bottom runs on under the view) and its slide — null before its first frame, or
    * while a pin hides it — and its HEADER (design-018 R4, `DRAWER.header`): the clear band under the edge's inside, from `y` for `h`,
-   * where nothing of the board's content shows and the bar lays its chips.
+   * where nothing of the board's content shows and the bar lays its chips. Petition I64: edge to edge, its LAY — the band the specimens
+   * hang across, its left edge and width (the middle, where a floating board lays); absent on a floating drawer, whose own x and w it is.
    */
-  readonly drawer: { readonly x: number; readonly y: number; readonly w: number; readonly p: number; readonly header: { readonly y: number; readonly h: number } } | null;
+  readonly drawer: { readonly x: number; readonly y: number; readonly w: number; readonly p: number; readonly header: { readonly y: number; readonly h: number }; readonly lay?: { readonly x: number; readonly w: number } } | null;
   readonly view: { readonly width: number; readonly height: number };
   /** The theme's night, 0 day … 1 the Moon (`MatLight.night`): the bar's label tape steps back by it as the specimens' tags do (design-018 R4). */
   readonly night: number;
@@ -370,7 +376,7 @@ export interface TrayAnchor {
    * A host's token ("4 new") rides it and drops when it turns null: the host cleared it, or the lay dropped it — a frame that hangs
    * none of it (a container entered that takes none, kinds this desk was not mounted with) drops the set for good, and the host says
    * it again. While it stands, `category` reads "" and `categories`/`entries` stay the frame's whole hang (a host's chips may quiet
-   * themselves).
+   * themselves). A HELD set (petition I64, `tray.only(types, { hold: true })`) is never dropped: it reads as asked, [] for an empty one.
    */
   readonly only: readonly string[] | null;
   /**
@@ -381,6 +387,12 @@ export interface TrayAnchor {
    * does, from `rect`.
    */
   readonly focused: { readonly id: string; readonly rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null } | null;
+  /**
+   * Petition I64 — THE HOVERED SPECIMEN: the type of the specimen the pointer is over (`id` — core's `Tray.hover`) and its object as the
+   * last frame drew it (`rect`, CSS px — the fit inside its hang; null while it is not drawn), as `focused` says the focused one; null
+   * with none under the pointer, or the drawer shut. Published after each frame that moved it, so a host draws its chip from it.
+   */
+  readonly hovered: { readonly id: string; readonly rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null } | null;
 }
 
 export interface DeskTrayDoor {
@@ -417,9 +429,12 @@ export interface DeskTrayDoor {
    * every set asked here, the next frame publishes the anchor whatever moved: `subscribe` is told the board's answer — `anchor().only`
    * the set, or null when it was dropped — and `focus` walks the lay's record from then, so a host focuses the set's first specimen
    * there. Never durable: a desk remounted on one engine keeps it; a new world — a new engine, a document switch — starts with none.
-   * Throws unless `types` is null or an array of strings.
+   * Petition I64 — `{ hold: true }`: the host HOLDS the set — it stands whatever the frame hangs of it, never dropped: an empty list,
+   * or types the frame does not hang, lays an EMPTY face (no specimen, the board's wood and holes), `anchor().only` saying it ([] for
+   * the empty one), the category "" and `focus` walking what hangs (nothing: ""); `null` clears it.
+   * Throws unless `types` is null or an array of strings, and `hold` absent or a boolean.
    */
-  only(types?: readonly string[] | null): readonly string[] | null;
+  only(types?: readonly string[] | null, opts?: { readonly hold?: boolean }): readonly string[] | null;
   /**
    * Petition I54 — THE HIDDEN: the object types the board does not hang while the desk still draws them — set when given (core's
    * `setTrayHidden`, the fact `Tray.hidden`; `[]` hides none), and returned (sorted). A hidden type gets no specimen, so no hover, no
@@ -430,6 +445,15 @@ export interface DeskTrayDoor {
    * person's switches says them again for it. Throws unless `types` is an array of strings.
    */
   hide(types?: readonly string[]): readonly string[];
+  /**
+   * Petition I64-f — THE HOST'S CLEAR RECTS: rects on the walnut's face where no hole is drilled (the host's own words on the board),
+   * CSS px from the drawer's top-left (`anchor().drawer`'s x and y) — fixed to the drawer: they slide with it and never scroll with
+   * the board; each kept off as a carved name's box is (grown by a hole's reach and 2 px of air). Set when given (`null`, or `[]`,
+   * clears them), returned as they stand; the next frame keeps them (`state().laid.keep`). Never durable. Throws unless `rects` is null
+   * or an array of `{ x0, y0, x1, y1 }`, four finite numbers with x0 ≤ x1 and y0 ≤ y1 — and for a rect on the hardboard, whose holes
+   * are its own (the walnut's alone: `deskLayer({ tray: { board: "walnut" } })`).
+   */
+  clear(rects?: readonly { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[] | null): readonly { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[];
   /** design-018 §5 — what the bar is placed from, as of the last frame drawn. */
   anchor(): TrayAnchor;
   /**
@@ -738,6 +762,50 @@ function hostNumber(name: string, v: number | undefined): number | undefined {
   return v;
 }
 
+/** The board a host names (petition I64): the hardboard (absent) or the walnut — anything else refused at the mount, by its name. */
+function boardOf(board: unknown): TrayOptions["board"] {
+  if (board === undefined || board === "hardboard" || board === "walnut") return board;
+  throw new Error(`[ice] deskLayer: \`tray.board\` is ${JSON.stringify(board) ?? String(board)} — "hardboard" or "walnut"`);
+}
+
+/** The face the walnut's names are cut in as a host names it (petition I64-c): a CSS font family, and the walnut's alone. */
+function nameFontOf(family: unknown, board: TrayOptions["board"]): string | undefined {
+  if (family === undefined) return undefined;
+  if (typeof family !== "string" || family.trim() === "") throw new Error(`[ice] deskLayer: \`tray.nameFont\` is ${JSON.stringify(family) ?? String(family)} — a CSS font family`);
+  if (board !== "walnut") throw new Error("[ice] deskLayer: `tray.nameFont` is the face the walnut board's names are carved in — name `tray.board: \"walnut\"` with it (the hardboard's tape keeps its own)");
+  return family;
+}
+
+/**
+ * A host's clear rects as it asks them (petition I64-f): null, or an array of `{ x0, y0, x1, y1 }` — four finite numbers, in order —
+ * and on the walnut alone (an empty list is none on either board). Refused by its name, before anything is kept.
+ */
+function clearRectsOf(rects: unknown, board: TrayOptions["board"]): readonly { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[] | null {
+  if (rects === null) return null;
+  const said = (): string => JSON.stringify(rects) ?? String(rects);
+  const rect = (r: unknown): r is { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } => {
+    if (typeof r !== "object" || r === null) return false;
+    const q = r as Record<string, unknown>;
+    const n = [q.x0, q.y0, q.x1, q.y1];
+    return n.every((v) => typeof v === "number" && Number.isFinite(v)) && (q.x0 as number) <= (q.x1 as number) && (q.y0 as number) <= (q.y1 as number);
+  };
+  if (!Array.isArray(rects) || !rects.every(rect)) {
+    throw new Error(`[ice] tray.clear: the rects are ${said()} — null, or an array of { x0, y0, x1, y1 }: CSS px from the drawer's top-left, four finite numbers, x0 ≤ x1 and y0 ≤ y1`);
+  }
+  if (rects.length > 0 && board !== "walnut") {
+    throw new Error("[ice] tray.clear: a clear rect keeps the walnut board's holes off a host's words — mount it with `tray.board: \"walnut\"` (the hardboard's holes are its own)");
+  }
+  return rects;
+}
+
+/** Edge to edge as a host asks it (petition I64): a boolean, and the walnut's alone — the hardboard keeps its sawn border. */
+function bleedOf(bleed: unknown, board: TrayOptions["board"]): boolean {
+  if (bleed === undefined || bleed === false) return false;
+  if (bleed !== true) throw new Error(`[ice] deskLayer: \`tray.bleed\` is ${JSON.stringify(bleed) ?? String(bleed)} — a boolean`);
+  if (board !== "walnut") throw new Error("[ice] deskLayer: `tray.bleed` runs the walnut board edge to edge — name `tray.board: \"walnut\"` with it (the hardboard keeps its sawn border)");
+  return true;
+}
+
 /** The hand as the host set it (I20): the reserves the builder fits by (undefined: `HOLD`'s) and the bar's travel the anchor carries. */
 function holdOf(hold: HoldOptions | undefined): { readonly reserves: HoldReserves | undefined; readonly travelMs: number | undefined } {
   const top = hostNumber("hold.top", hold?.top);
@@ -777,6 +845,11 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     const hold = holdOf(opts.hold);
     const foot = hostNumber("tray.foot", opts.tray?.foot);
     const footFade = hostNumber("tray.footFade", opts.tray?.footFade);
+    const board = boardOf(opts.tray?.board);
+    const bleed = bleedOf(opts.tray?.bleed, board);
+    const nameFamily = nameFontOf(opts.tray?.nameFont, board);
+    /** The drawer as the host set it (I21, I64), as the reflector, its flux and the anchor read it. */
+    const trayOpts: TrayOptions = { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}), ...(board === "walnut" ? { board } : {}), ...(bleed ? { bleed } : {}) };
     const cursors = opts.cursors !== false;   // the host's word on the room's other people (I26), told it on the handle
     const canvas = doc.createElement("canvas");
     canvas.style.position = "absolute";
@@ -959,6 +1032,8 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       // …handed the desk's wake for a service whose work LANDS later (K7a — a sleeping loop steps and every kind is asked again)
       if (lend !== undefined) services.lend(lend({ use: services.use, wake: () => ctx.frame?.wake("desk:service") }), `the object "${t.type}"`);
     }
+    // the walnut's carved names (I64-c): cut by the raster the host lends (`TRAY_NAMES` — a Node host's, a test's) or the desk's own canvas
+    const names = board === "walnut" ? (services.use(TRAY_NAMES) ?? nameRaster({ ...(nameFamily !== undefined ? { family: nameFamily } : {}), document: doc })) : undefined;
     const drawn = (e: Entity): number | undefined => builder.rankOf(e);   // `builder` is made just below; the word is only asked at a tick
     // THE REGISTERED WAKES (K7a): the kinds a wake named since their last tick
     const frame = ctx.frame;
@@ -1147,11 +1222,20 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     // the tray bar's source (design-018 §5): the drawer as the last frame drew it, and what its chips show — published after each frame
     // that moved it, as the menu's anchor is (the slide is drawn frame by frame, so the bar rides it exactly; at rest nothing is drawn)
     // the board's keyboard focus (I37): the focused specimen's object as the last frame drew it (none drawn: the drawer shut, or no frame)
-    const focusedOf = (): TrayAnchor["focused"] => {
-      const id = trayFocus(world);
-      if (id === "") return null;
+    /** A specimen by its type and its object as the last frame drew it (null while it is not drawn) — what `focused` and `hovered` say. */
+    const specimenOf = (id: string): NonNullable<TrayAnchor["focused"]> => {
       const seen = compose.traySpecimens().find((f) => f.type === id);
       return { id, rect: seen === undefined ? null : { x0: seen.object.x0, y0: seen.object.y0, x1: seen.object.x1, y1: seen.object.y1 } };
+    };
+    const focusedOf = (): TrayAnchor["focused"] => {
+      const id = trayFocus(world);
+      return id === "" ? null : specimenOf(id);
+    };
+    // the hovered specimen (I64): the pointer's, while the drawer is out (core's hover, "" — none)
+    const hoveredOf = (): TrayAnchor["hovered"] => {
+      const e = trayEntity(world);
+      const id = e === undefined || !trayOpen(world) ? "" : (world.get(e, Tray)?.hover ?? "");
+      return id === "" ? null : specimenOf(id);
     };
     const trayAnchorOf = (): TrayAnchor => {
       const f = compose.tray.frame();
@@ -1159,7 +1243,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       const h = builder.hand();
       return {
         open: trayOpen(world),
-        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + DRAWER.arris, h: DRAWER.header } },
+        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + shapeOf(trayOpts).edge, h: DRAWER.header }, ...(f.lay !== undefined ? { lay: f.lay } : {}) },
         view: { width: vp?.w ?? 0, height: vp?.h ?? 0 },
         night: compose.theme().matLight.night,
         held: h !== undefined && !h.landing,
@@ -1168,6 +1252,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         categories: trayCategories(world),
         only: trayOnly(world),
         focused: focusedOf(),
+        hovered: hoveredOf(),
       };
     };
     const trayListeners = new Set<() => void>();
@@ -1198,12 +1283,15 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       attach: { resize: (w, h) => { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } } },
       theme: opts.theme, palette: opts.palette, grid, locals,
       ...(opts.maxDpr !== undefined ? { maxDpr: opts.maxDpr } : {}),
-      ...(foot !== undefined || footFade !== undefined ? { tray: { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}) } } : {}),
+      ...(Object.keys(trayOpts).length > 0 ? { tray: trayOpts } : {}),
+      ...(names !== undefined ? { names } : {}),
       ...(opts.name !== undefined ? { name: opts.name } : {}),
       // a frame asked for outside the flush — a pin, an ink landing, the ground arriving, a theme: a sleeping loop wakes (K7a)
       onWake: (reason) => frame?.wake(`desk:${reason}`),
     });
     composed = true;   // the kinds' `redraw` and `frames` reach it from here (M24 LT1)
+    // a names' face that lands after a frame was drawn without it (I64-c): the board is drawn again, its names cut
+    const namesLanded = names?.onVersion?.(() => compose.wake("tray"));
     motionQuery?.addEventListener("change", syncMotion);   // armed once `compose` exists (D7: never a listener over a binding in its TDZ)
 
     // THE KINDS' DRIVERS (D7 #5, D-D7-A.3): each object declared its own in `defineObject` — a pen, a carry, a leaf, the calendar's
@@ -1516,7 +1604,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
             },
           };
           renderBoundary = boundary;
-          const made = await Ground.create({ device: g.device, surface: surface(g.device, canvas), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds, marks: marksShaders(shaderText(MARKS_SHADER_FILES)), hold: holdShaders(shaderText(HOLD_SHADER_FILES)), tray: trayShaders(shaderText), boundary, ...(events.onError !== undefined ? { onError: events.onError } : {}) });
+          const made = await Ground.create({ device: g.device, surface: surface(g.device, canvas), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds, marks: marksShaders(shaderText(MARKS_SHADER_FILES)), hold: holdShaders(shaderText(HOLD_SHADER_FILES)), tray: trayShaders(shaderText, { walnut: board === "walnut" }), boundary, ...(events.onError !== undefined ? { onError: events.onError } : {}) });
           if (disposed || ended) { made.dispose(); return; }
           boot.compiled = performance.now() - mountedAt;
           made.mat.setNoise(blueNoise());   // the desk's own noise; the plates are the app's (`setPlate`)
@@ -1769,9 +1857,11 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         },
         categories: () => trayCategories(world),
         // petition I54: the set laid across the categories, and the types the board does not hang — the world's facts, core's ops
-        only(types) {
+        only(types, opts) {
           if (types !== undefined) {
-            setTrayOnly(world, types);
+            const hold = opts?.hold;
+            if (hold !== undefined && typeof hold !== "boolean") throw new Error(`[ice] tray.only: \`hold\` is ${JSON.stringify(hold) ?? String(hold)} — a boolean`);
+            setTrayOnly(world, types, { hold: hold === true });
             // the host is TOLD the board's answer: the next frame publishes the anchor whatever moved — a set the frame hangs none of
             // is dropped by the next lay with nothing re-laid and nothing drawn, and a host's token waits on `subscribe` for it
             trayPublished = "";
@@ -1782,6 +1872,13 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         hide(types) {
           if (types !== undefined) setTrayHidden(world, types);
           return trayHidden(world);
+        },
+        clear(rects) {
+          if (rects !== undefined) {
+            compose.tray.clear(clearRectsOf(rects, board));
+            compose.wake("tray");
+          }
+          return compose.tray.state().clear;
         },
         anchor: () => trayAnchorOf(),
         subscribe(listener) { trayListeners.add(listener); return () => { trayListeners.delete(listener); }; },
@@ -1808,6 +1905,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         stopWake?.();
         stopText?.();
         stopHand?.();
+        namesLanded?.();
         listeners.clear();
         trayListeners.clear();
         statusHeard.clear();

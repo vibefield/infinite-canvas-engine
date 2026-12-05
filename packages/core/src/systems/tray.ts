@@ -64,6 +64,9 @@ import { heldEntity } from "./held";
  * the category chips) — a specimen scrolled under it is never hovered or taken there: a press there is the board's; absent, 0.
  * Petition I21: the `foot`, how far above its bottom edge nothing of the content shows (a host's foot inset — its line floats over the
  * board there): the same at the foot, and the range is the content's foot plus a pitch less the face ABOVE it; absent, 0.
+ * Petition I64: the `lay`, the band the board lays its specimens across — its left edge on screen and its width, CSS px — when it is
+ * not the drawer's own (a board EDGE TO EDGE spans the view while its lay stays in the middle): the lattice law lays across its width,
+ * a pointer's board point is read from its left edge; the drawer's own rect stays what a pointer is over. Absent, the drawer's x and w.
  */
 export interface TrayScreenFrame {
   readonly x: number;
@@ -77,6 +80,12 @@ export interface TrayScreenFrame {
   readonly face?: number;
   readonly head?: number;
   readonly foot?: number;
+  readonly lay?: { readonly x: number; readonly w: number };
+}
+
+/** The band a frame's board lays across (petition I64): its `lay`, or the drawer's own x and width. */
+export function layBandOf(frame: TrayScreenFrame): { readonly x: number; readonly w: number } {
+  return frame.lay ?? { x: frame.x, w: frame.w };
 }
 
 /** The pose seam: the renderer's word on where the drawer is — `undefined` before its first frame. */
@@ -187,6 +196,8 @@ export function createTrayInput(world: World, opts: { readonly pose: TrayPoseSlo
       // the drawer's OPEN rect (K5b): its outline at the full slide — the pose's box with its top the view's foot less its height
       const vh = world.getResource(Viewport)?.h ?? 0;
       const inOpen = (x: number, y: number): boolean => frame !== undefined && x >= frame.x && x <= frame.x + frame.w && y >= vh - frame.h;
+      // the board's points are the LAY's (I64): x across from its band's left edge — the drawer's own, unless the board runs edge to edge
+      const lx = frame === undefined ? 0 : layBandOf(frame).x;
       for (const r of b) {
         const p = b.entity(r);
         const s = ctx.read(p, PointerScreen);
@@ -227,7 +238,7 @@ export function createTrayInput(world: World, opts: { readonly pose: TrayPoseSlo
         if (!ctx.hasTag(p, HandledByWidget)) ctx.addTag(p, HandledByWidget);
         if (!ctx.hasTag(p, WheelHandled)) ctx.addTag(p, WheelHandled);
         // the specimen under the mouse (K5a): the board point as DRAWN — the pose's shown scroll, the band's pull in it
-        if (frame !== undefined && over(s.x, s.y, 0) && shows(s.y) && ctx.read(p, Pointer).device === "mouse") hover = specimenAt(world, tray, s.x - frame.x, s.y - frame.y + frame.scroll)?.type ?? "";
+        if (frame !== undefined && over(s.x, s.y, 0) && shows(s.y) && ctx.read(p, Pointer).device === "mouse") hover = specimenAt(world, tray, s.x - lx, s.y - frame.y + frame.scroll)?.type ?? "";
         const w = ctx.get(p, PointerWheel);
         if (w !== undefined && (w.dy !== 0 || w.dx !== 0 || w.pinch !== 0)) {
           // Every wheel is the tray's while it is out; keep its momentum latched here after a close.
@@ -244,16 +255,16 @@ export function createTrayInput(world: World, opts: { readonly pose: TrayPoseSlo
         if (down) {
           const onBoard = over(s.x, s.y, 0);
           // K5b: a press on a specimen takes it (past the slop) — the grab point across the object as the board draws it
-          const hit = onBoard && shows(s.y) && frame !== undefined ? specimenAt(world, tray, s.x - frame.x, s.y - frame.y + frame.scroll) : undefined;
+          const hit = onBoard && shows(s.y) && frame !== undefined ? specimenAt(world, tray, s.x - lx, s.y - frame.y + frame.scroll) : undefined;
           const natural = hit === undefined ? undefined : widgetTypeFor(world, hit.type)?.defaultSize;
           const fit = hit !== undefined && natural !== undefined && natural.w > 0 && natural.h > 0 ? specimenFit(hit, natural) : undefined;
           const at = { x: s.x, y: s.y, scroll0: scroll + stretch, moved: false };
           const next = hit !== undefined && fit !== undefined && frame !== undefined
             ? {
               ...at, kind: "specimen" as const, type: hit.type,
-              u: Math.min(Math.max((s.x - frame.x - fit.x) / fit.w, 0), 1),
+              u: Math.min(Math.max((s.x - lx - fit.x) / fit.w, 0), 1),
               v: Math.min(Math.max((s.y - frame.y + frame.scroll - fit.y) / fit.h, 0), 1),
-              homeX: frame.x + fit.x + fit.w / 2, homeY: frame.y + fit.y + fit.h / 2 - frame.scroll,
+              homeX: lx + fit.x + fit.w / 2, homeY: frame.y + fit.y + fit.h / 2 - frame.scroll,
             }
             : { ...at, kind: onBoard ? ("board" as const) : ("desk" as const), ...NO_TAKE };
           if (press !== undefined) ctx.edit(p).set(TrayPress, next);
@@ -343,8 +354,8 @@ const categoryOf = (t: WidgetType): string => t.tray?.category ?? "";
  */
 function offTheView(world: World, hidden: string, only: string, category: string, type: string): boolean {
   if (trayTypesOf(hidden).includes(type)) return true;
-  const set = trayTypesOf(only);
-  if (set.length > 0 && !set.includes(type)) return true;
+  // a standing set — a held one even empty (I64, "[]") — that leaves the type out
+  if (only !== "" && !trayTypesOf(only).includes(type)) return true;
   if (category === "") return false;
   const w = widgetTypeFor(world, type);
   return w === undefined || categoryOf(w) !== category;
@@ -463,6 +474,9 @@ export function createTrayLay(world: World, opts: { readonly pose: TrayPoseSlot;
       const source = opts.pose.current;
       const frame = source?.frame();
       if (source === null || source === undefined || frame === undefined || !(frame.w > 0) || !(frame.pitch > 0)) return;
+      // the band the board lays across (I64): the drawer's own width, unless the board runs edge to edge
+      const width = layBandOf(frame).w;
+      if (!(width > 0)) return;
       const content = ctx.get(tray, TrayContent);
       const policy = opts.placement;
       const inside = policy === undefined ? undefined : currentNavFrame(world);
@@ -477,27 +491,28 @@ export function createTrayLay(world: World, opts: { readonly pose: TrayPoseSlot;
       const hidden = hiddenOf(t.hidden ?? "");
       const types = hungTypes(world).filter((q) => takes(q.type) && draws(q.type) && !hidden.has(q.type));
       // THE SET (I54): of those, only its types — or none when the frame hangs none of it (dropped, written back, as the category's
-      // fallback is). It wins over THE FILTER (design-018 §6): the category asked, or all when the frame hangs none of it or a set
-      // stands — written back, so the fact says what is shown; a move of what is shown zeroes the scroll and the band (the board
-      // starts again at its top)
+      // fallback is) — unless a host HOLDS it (I64): then it stands whatever the frame hangs of it, the face empty when it hangs none.
+      // It wins over THE FILTER (design-018 §6): the category asked, or all when the frame hangs none of it or a set stands — written
+      // back, so the fact says what is shown; a move of what is shown zeroes the scroll and the band (the board starts again at its top)
       const set = setOf(t.only ?? "");
       const inSet: WidgetType[] = set.size === 0 ? [] : types.filter((q) => set.has(q.type));
-      const only = inSet.length > 0 ? (t.only ?? "") : "";
+      const held = t.hold === true && (t.only ?? "") !== "";
+      const only = held || inSet.length > 0 ? (t.only ?? "") : "";
       const asked = only !== "" ? "" : (t.category ?? "");
       const category = asked !== "" && !types.some((q) => categoryOf(q) === asked) ? "" : asked;
       const setMoved = laidTray === tray && only !== laidOnly;
       const moved = setMoved || (laidTray === tray && category !== laidCategory);
       if (category !== (t.category ?? "") || only !== (t.only ?? "") || (moved && (t.scroll !== 0 || t.stretch !== 0))) {
-        ctx.edit(tray).set(Tray, { ...t, category, only, ...(moved ? { scroll: 0, stretch: 0 } : {}) });
+        ctx.edit(tray).set(Tray, { ...t, category, only, ...(only === "" ? { hold: false } : {}), ...(moved ? { scroll: 0, stretch: 0 } : {}) });
       }
       // …and after a move of the SET (I54) a focus that still hangs is scrolled into the face again, once, from the board's top — the
       // set is what a host raises and clears around its focus (MK-D8); a category's move keeps I37's "once"
       if (setMoved) focusedFor = "";
-      const key = `${tray}|${content?.laid ?? 0}|${frame.w}|${frame.pitch}|${types.map((q) => q.type).join(",")}|${category}|${only}`;
+      const key = `${tray}|${content?.laid ?? 0}|${width}|${frame.pitch}|${types.map((q) => q.type).join(",")}|${category}|${only}`;
       if (key === laidKey) { clampToRange(ctx, tray, frame, content?.bottom ?? 0); focusInView(ctx, tray, frame, content?.bottom ?? 0); return; }
       const shown = only !== "" ? inSet : category === "" ? types : types.filter((q) => categoryOf(q) === category);
       const items: TrayItem[] = shown.map(itemOf);
-      const layout = layTray(items, frame.w, frame.pitch);
+      const layout = layTray(items, width, frame.pitch);
       const have = new Map<string, Entity>();
       for (const e of specimensOf(world, tray)) { const id = world.get(e, PrefabId)?.id; if (typeof id === "string") have.set(id, e); }
       for (const p of layout.placed) {
@@ -520,10 +535,10 @@ export function createTrayLay(world: World, opts: { readonly pose: TrayPoseSlot;
         ctx.setRelation(spawned, ChildOf, tray, "last");
       }
       for (const e of have.values()) ctx.destroy(e);
-      const next = { width: frame.w, bottom: layout.bottom, laid: (content?.laid ?? 0) + 1, present: JSON.stringify(presentOf(types)), order: JSON.stringify(layout.placed.map((q) => q.type)) };
+      const next = { width, bottom: layout.bottom, laid: (content?.laid ?? 0) + 1, present: JSON.stringify(presentOf(types)), order: JSON.stringify(layout.placed.map((q) => q.type)) };
       if (content === undefined) ctx.addComponent(tray, TrayContent, next);
       else ctx.edit(tray).set(TrayContent, next);
-      laidKey = `${tray}|${next.laid}|${frame.w}|${frame.pitch}|${types.map((q) => q.type).join(",")}|${category}|${only}`;
+      laidKey = `${tray}|${next.laid}|${width}|${frame.pitch}|${types.map((q) => q.type).join(",")}|${category}|${only}`;
       laidTray = tray;
       laidCategory = category;
       laidOnly = only;

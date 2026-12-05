@@ -8,6 +8,8 @@
 // the rows on screen to it in i32, so every row index, every stagger parity and every noise lattice point is an exact
 // integer however far down the board is scrolled.
 
+import { DRAWER } from "./drawer";
+
 /** The board in pitches (the research's unit, ≈ 20 mm): SKÅDIS-style vertical stadium holes, odd rows shifted half a pitch. */
 export const PEG = {
   /** The stadium's radius and its straight half-length: a hole 0.26 × 0.66 of a pitch. */
@@ -29,6 +31,25 @@ export const PEG = {
    * board's is. (Across both parities the holes stand every ½ pitch, so no phase alone keeps them all clear of a sawn side.)
    */
   border: 0.75,
+} as const;
+
+/**
+ * Petition I64 — THE WALNUT BOARD'S DRILL (CSS px): round holes drilled BLIND, one a pitch on a SQUARE grid — its columns centred on the
+ * board's centre line, its rows at the middle of each pitch from the board's top at scroll 0 (tray/wood.ts `woodHole`) — each `radius`
+ * round with a 45° `chamfer` ring, `depth` deep. Inside, the FLOOR is lit where the lamp's ray clears the rim — `floor[0]` in the
+ * board's shade … `floor[1]` lit — and darker at the WALL, `wall[0]` there … `wall[1]` at the middle. A hole is drilled only where its
+ * centre lies at or below `top` under the board's top (the header and its fade) and, on a board that floats, `margin` in from each side;
+ * and never within its reach and `air` of a name the board carries (I64-c) or a rect its host clears (I64-f).
+ */
+export const DRILL = {
+  radius: 3.8,
+  chamfer: 1.4,
+  depth: 5,
+  floor: [0.46, 0.86],
+  wall: [0.7, 0.92],
+  top: DRAWER.header + DRAWER.fade,
+  margin: DRAWER.pitch / 2,
+  air: 2,
 } as const;
 
 /**

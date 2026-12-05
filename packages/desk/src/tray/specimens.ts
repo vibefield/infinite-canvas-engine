@@ -22,7 +22,7 @@ import type { View } from "../lattice/lod";
 import type { PortalClip, Presentation } from "../nav/portal";
 import type { GroundTheme } from "../theme";
 import { type CarryPose, carryView } from "./carry";
-import { DRAWER, type DrawerRect } from "./drawer";
+import { DRAWER, type DrawerRect, type TrayShape } from "./drawer";
 import { TRAY_LOOK } from "./look";
 
 /** A specimen as the renderer reads it — from the world (the reflector), or a still's scene (the oracle). */
@@ -63,11 +63,17 @@ export interface TraySpecimenFrame {
   readonly label: string;
 }
 
-/** The drawer this frame, as its flux drew it: the rect and the SHOWN scroll (the band in it) — and a host's foot inset (I21), when it has one. */
+/**
+ * The drawer this frame, as its flux drew it: the rect and the SHOWN scroll (the band in it) — and a host's foot inset (I21), when it has
+ * one; the board's shape (I64 — its corners and its edge, `shapeOf`), when it is not the hardboard's; the lay's band (I64 — its left
+ * edge on screen, where the specimens hang from, `drawerLay`), when the board runs edge to edge.
+ */
 export interface TrayDrawn {
   readonly rect: DrawerRect;
   readonly scroll: number;
   readonly foot?: number;
+  readonly shape?: Pick<TrayShape, "radius" | "edge">;
+  readonly lay?: { readonly x: number; readonly w: number };
 }
 
 /** What building the frames needs of the desk: the view, the theme, the root's grid, the kinds' looks, each specimen's hover lift (0 … 1). */
@@ -100,15 +106,16 @@ function recordOf(kind: ObjectKind, ctx: ObjectContext, faults: KindFaults | und
  * chips lie there) — with NO feather (design-018 rev 5): a specimen is opaque to the clip's top, and the VEIL (tray.wgsl `tray_veil`)
  * lays the plain board over it there — whole in the header, fading out over `DRAWER.fade` — so it fades into the board and never
  * turns see-through over a hole (R1–R4's feather let the holes show through it). (Its top corners keep the arris's inner radius, under
- * the veil's whole.) A host's `foot` inset (I21) ends it that far above the board's bottom edge, the veil's foot quad over it there.
+ * the veil's whole.) A host's `foot` inset (I21) ends it that far above the board's bottom edge, the veil's foot quad over it there. The
+ * edge and the corners are the board's (`shape`, I64 — the walnut's 2 px edge and its corners; the hardboard's arris by default).
  */
-export function faceClip(rect: DrawerRect, vh: number, foot = 0): PortalClip {
-  const a = DRAWER.arris;
+export function faceClip(rect: DrawerRect, vh: number, foot = 0, shape: Pick<TrayShape, "radius" | "edge"> = { radius: DRAWER.radius, edge: DRAWER.arris }): PortalClip {
+  const a = shape.edge;
   const x0 = rect.x + a;
   const x1 = rect.x + rect.w - a;
   const y0 = rect.y + a + DRAWER.header;
-  const y1 = foot > 0 ? rect.y + rect.h - foot : Math.max(vh, rect.y + rect.h) + DRAWER.radius;
-  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, r: DRAWER.radius - a };
+  const y1 = foot > 0 ? rect.y + rect.h - foot : Math.max(vh, rect.y + rect.h) + shape.radius;
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, r: Math.max(shape.radius - a, 0) };
 }
 
 /** The tray's grid: the root's with no gobo dapple (D-K3.6 — the drawer lies above the desk; the wind would wake it). */
@@ -138,9 +145,11 @@ export function specimenFrames(specimens: readonly TraySpecimen[], drawn: TrayDr
   const P = DRAWER.pitch;
   const grid = trayGrid(env.grid);
   const { width, height, dpr } = env.view;
-  const face = faceClip(drawn.rect, height, drawn.foot);
+  const face = faceClip(drawn.rect, height, drawn.foot, drawn.shape);
+  // a specimen's board x is from the lay's left edge (I64: the drawer's own, unless the board runs edge to edge)
+  const lx = drawn.lay?.x ?? drawn.rect.x;
   for (const s of specimens) {
-    const x0 = drawn.rect.x + s.rect.x;
+    const x0 = lx + s.rect.x;
     const y0 = drawn.rect.y + s.rect.y - drawn.scroll;
     const reach = P * 2;
     if (y0 + s.rect.h + reach < face.cy - face.hy || y0 - reach > Math.min(height, face.cy + face.hy)) continue;
@@ -170,7 +179,7 @@ export function specimenFrames(specimens: readonly TraySpecimen[], drawn: TrayDr
     out.push({
       type: s.type, kind: s.kind.name, record, key: s.key, view, grid,
       screen: { x0, y0, x1: x0 + s.rect.w, y1: y0 + s.rect.h },
-      object: { x0: drawn.rect.x + fit.x, y0: drawn.rect.y + fit.y - drawn.scroll, x1: drawn.rect.x + fit.x + fit.w, y1: drawn.rect.y + fit.y + fit.h - drawn.scroll },
+      object: { x0: lx + fit.x, y0: drawn.rect.y + fit.y - drawn.scroll, x1: lx + fit.x + fit.w, y1: drawn.rect.y + fit.y + fit.h - drawn.scroll },
       label: s.label,
     });
   }
@@ -244,7 +253,7 @@ export function carriedFrame(pose: CarryPose, src: TrayCarriedSource, env: Omit<
 
 /** The presentation every specimen's slot is drawn through: whole, clipped to the face. */
 export function facePresent(drawn: TrayDrawn, vh: number): Presentation {
-  return { opacity: 1, portal: faceClip(drawn.rect, vh, drawn.foot) };
+  return { opacity: 1, portal: faceClip(drawn.rect, vh, drawn.foot, drawn.shape) };
 }
 
 /**

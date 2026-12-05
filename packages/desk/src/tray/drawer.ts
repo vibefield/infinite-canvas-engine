@@ -67,6 +67,62 @@ export interface TrayOptions {
   readonly foot?: number;
   /** Fade above the foot inset, CSS px (default 32). Independent of the header; 0 gives a hard edge. */
   readonly footFade?: number;
+  /**
+   * Petition I64 — THE BOARD: `"hardboard"` (absent) — the tempered hardboard and its punched slots, as ever; `"walnut"` — solid
+   * walnut, oiled, its edge an eased quarter-round in its own wood (`WOOD_DRAWER`), round holes drilled blind on a square pitch
+   * (lattice.ts `DRILL`), the desk's light and colour law on it by day and by night (tray/wood.ts, shaders/tray/wood.wgsl).
+   */
+  readonly board?: "hardboard" | "walnut";
+  /**
+   * Petition I64 — EDGE TO EDGE (the walnut's alone; with the hardboard the mount refuses it — its punched lattice keeps its sawn
+   * border): the board spans the view's whole width, square at the top (`WOOD_DRAWER.bleed`), its holes running off both sides evenly;
+   * the LAY stays where it lays today (`drawerLay` — the middle, whole pitches, at most 1120).
+   */
+  readonly bleed?: boolean;
+  /**
+   * Petition I64-c — the CSS font family the walnut's carved names are cut in (the host's sans: `600 10.5px <family>`, tracked 0.25 —
+   * tray/names.ts `NAME`); the walnut's alone. Absent, the desk's own sans. A host that cuts its names itself lends its raster instead
+   * (`TRAY_NAMES`).
+   */
+  readonly nameFont?: string;
+}
+
+/**
+ * Petition I64 — THE WALNUT BOARD'S DRAWER: its EDGE, an eased quarter-round this wide (CSS px) in the face's own wood, catching the
+ * lamp only faintly (`edgeLight` of the relief at the outline: an edge that reads as the board ending, never a rim); no inner shadow;
+ * floating, its top corners' radius and its shadows on the desk — the room's round the outline and the lamp's pushed along its ground
+ * direction, each the outline's SDF blurred σ at α (the hardboard's are `DRAWER`'s).
+ */
+export const WOOD_DRAWER = {
+  edge: 2,
+  edgeLight: 0.35,
+  radius: 14,
+  shadow: { room: { sigma: 12, alpha: 0.18 }, lamp: { sigma: 16, alpha: 0.12, push: 5 } },
+  /** Edge to edge (`bleed`): no corner, and shadows that sit closer — the room's lighter, the lamp's pushed less. */
+  bleed: { radius: 0, shadow: { room: { sigma: 10, alpha: 0.16 }, lamp: { sigma: 16, alpha: 0.1, push: 3 } } },
+} as const;
+
+/** The drawer's outline as a board draws it: its top corners' radius, its edge's width, the edge's inner shadow, the shadows it casts (CSS px). */
+export interface TrayShape {
+  readonly radius: number;
+  readonly edge: number;
+  readonly inner: { readonly alpha: number; readonly width: number };
+  readonly shadow: {
+    readonly room: { readonly sigma: number; readonly alpha: number };
+    readonly lamp: { readonly sigma: number; readonly alpha: number; readonly push: number };
+  };
+}
+
+/** Does the board run edge to edge (I64)? The walnut's, asked for: the hardboard never does. */
+export function bleeds(opts: Pick<TrayOptions, "board" | "bleed"> = {}): boolean {
+  return opts.board === "walnut" && opts.bleed === true;
+}
+
+/** The shape of the board a host names (I64): the hardboard's `DRAWER` numbers, or the walnut's (`WOOD_DRAWER`) — floating, or edge to edge. */
+export function shapeOf(opts: Pick<TrayOptions, "board" | "bleed"> = {}): TrayShape {
+  if (opts.board !== "walnut") return { radius: DRAWER.radius, edge: DRAWER.arris, inner: DRAWER.inner, shadow: DRAWER.shadow };
+  const B = bleeds(opts) ? WOOD_DRAWER.bleed : WOOD_DRAWER;
+  return { radius: B.radius, edge: WOOD_DRAWER.edge, inner: { alpha: 0, width: 0 }, shadow: B.shadow };
 }
 
 /**
@@ -93,21 +149,33 @@ export function drawerSize(vw: number, vh: number): { readonly w: number; readon
 
 /**
  * The drawer as drawn at slide `p` (0 closed … 1 open): centred on whole CSS px — open, its bottom flush with the view; closed, wholly
- * below it with its shadows' reach (design-018 §5: no lip — at p 0 nothing of the drawer is on screen, and nothing is drawn).
+ * below it with its shadows' reach (design-018 §5: no lip — at p 0 nothing of the drawer is on screen, and nothing is drawn). Edge to
+ * edge (`bleed`, I64) the board spans the view's whole width, at the same height and slide.
  */
-export function drawerRect(vw: number, vh: number, p: number): DrawerRect {
+export function drawerRect(vw: number, vh: number, p: number, bleed = false): DrawerRect {
   const { w, h } = drawerSize(vw, vh);
-  return { x: Math.round((vw - w) / 2), y: vh + SHADOW_REACH - (h + SHADOW_REACH) * p, w, h };
+  const y = vh + SHADOW_REACH - (h + SHADOW_REACH) * p;
+  return bleed ? { x: 0, y, w: vw, h } : { x: Math.round((vw - w) / 2), y, w, h };
+}
+
+/**
+ * THE LAY's band (petition I64): where the board lays its specimens across, CSS px — its left edge on screen and its width. It is today's
+ * drawer (`drawerRect`'s x and width: the middle, whole pitches, at most 1120) whether the board floats or runs edge to edge.
+ */
+export function drawerLay(vw: number, vh: number): { readonly x: number; readonly w: number } {
+  const { w } = drawerSize(vw, vh);
+  return { x: Math.round((vw - w) / 2), w };
 }
 
 /**
  * What of the board's CONTENT shows at screen `y` under a drawer drawn at `rect` (design-018 §4, R4) — the shaders' law on the CPU (the
  * face's feather in `portal_cover`, `tray_board`'s holes, the tags' draw): 0 above the face and in its header, the
  * smoothstep over `fade` under it, 1 past it — and with a host's `foot` (I21) the same mirrored at the board's bottom edge: 1 down to
- * `footFade` above the foot's line, the smoothstep down to 0 at it, 0 in the foot (`tray_veil`'s two quads, one law).
+ * `footFade` above the foot's line, the smoothstep down to 0 at it, 0 in the foot (`tray_veil`'s two quads, one law). The header lies
+ * under the board's edge (`shape`, I64: the walnut's is 2 px; the hardboard's arris by default).
  */
-export function contentShown(rect: DrawerRect, y: number, foot = 0, footFade: number = DRAWER.fade): number {
-  const t = Math.min(Math.max((y - rect.y - DRAWER.arris - DRAWER.header) / DRAWER.fade, 0), 1);
+export function contentShown(rect: DrawerRect, y: number, foot = 0, footFade: number = DRAWER.fade, shape: Pick<TrayShape, "edge"> = { edge: DRAWER.arris }): number {
+  const t = Math.min(Math.max((y - rect.y - shape.edge - DRAWER.header) / DRAWER.fade, 0), 1);
   const top = t * t * (3 - 2 * t);
   if (!(foot > 0)) return top;
   const line = rect.y + rect.h - foot;

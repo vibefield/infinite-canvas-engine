@@ -9,6 +9,10 @@
 // It samples the root mat's blue noise (rebinding when the mat's assets change) and
 // its own HASH texture — every value-noise octave's four lattice corners pre-gathered in one texel (`hashTexels`), made once.
 // Both blocks are uploaded only when they change. Labelled `tray/pegboard` (the pipeline, the bind group, a debug group).
+// Petition I64: the WALNUT board, a program of its own made beside the hardboard's when the mount asks (tray/shaders.ts) — the same two
+// blocks and bindings, its own GPU half beside them (tray/walnut-pass.ts: its block, its carved names) — drawn when a frame names it
+// (`board: "walnut"`); labelled `tray/walnut`. A frame draws ONE board; the hardboard's program, its blocks' bytes and its draws are what
+// they were.
 
 import { bindGroup, bindLayout, renderPipeline, uniformBuffer } from "../engine/pipeline";
 import { compile, compose } from "../engine/shader";
@@ -18,15 +22,18 @@ import { type MatFrame, MatUniforms, NOISE_SIZE } from "../mat/layout";
 import type { MatPass } from "../kit/view";
 import { lightValues } from "../mat/night";
 import type { GroundTheme } from "../theme";
-import { DRAWER, type DrawerRect, drawerRect, type TrayOptions } from "./drawer";
+import { bleeds, DRAWER, type DrawerRect, drawerRect, shapeOf, type TrayOptions, WOOD_DRAWER } from "./drawer";
 import { carry, PEG } from "./lattice";
+import { HASH_SIZE, hashTexels } from "./hash";
 import { TrayUniforms } from "./layout";
 import { TRAY_LOOK } from "./look";
+import { clearKeepOut, type KeepOut, type NamesAtlas } from "./names";
 import type { TrayShaders } from "./shaders";
 import type { TrayCarriedFrame, TraySpecimenFrame } from "./specimens";
+import { WalnutPass } from "./walnut-pass";
 
 /** The tray this frame (the renderer's flux — design-017 §3): where the slide is, and the SHOWN scroll. */
-export interface TrayFrameInputs extends TrayOptions {
+export interface TrayFrameInputs extends Omit<TrayOptions, "nameFont"> {
   /** The slide as drawn: 0 closed (wholly off the view — nothing drawn) … 1 open. */
   readonly p: number;
   /** The SHOWN scroll — CSS px of board past its top, the band included; any size (its whole rows are carried on the CPU). */
@@ -35,7 +42,20 @@ export interface TrayFrameInputs extends TrayOptions {
   readonly specimens?: readonly TraySpecimenFrame[];
   /** K5b: what is CARRIED this frame (tray/carry.ts) — the lifted copy, a ghost growing out of it or shrinking home — over the drawer, whole. */
   readonly carried?: readonly TrayCarriedFrame[];
+  /**
+   * Petition I64-c — the walnut's carved NAMES' atlas, every hung label cut at the frame's ratio (tray/names.ts, the raster seam): each
+   * drawn specimen's name is carved where the frame draws it. Absent (no raster, its face not landed), the board has no names.
+   */
+  readonly names?: NamesAtlas;
+  /**
+   * Petition I64-f — a host's CLEAR rects (`handle.tray.clear`), CSS px from the drawer's top-left: no hole is drilled in them (each
+   * grown as a name's box is); fixed to the drawer — they slide with it, never scroll with the board. The walnut's alone.
+   */
+  readonly clear?: readonly KeepOut[];
 }
+
+// the pre-gathered noise, its home tray/hash.ts since petition I64 (the walnut's CPU half reads it too)
+export { HASH_SIZE, hashTexels } from "./hash";
 
 type TrayField = (typeof TrayUniforms.fields)[number][0];
 type MatField = (typeof MatUniforms.fields)[number][0];
@@ -45,47 +65,21 @@ const BLEND_PREMUL: GPUBlendState = {
   alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
 };
 
-/** What the last prepare laid (a rig's and a check's witness): the rect, the carry, the dim — and a host's foot inset (I21), when it has one. */
+/**
+ * What the last prepare laid (a rig's and a check's witness): the rect, the carry, the dim — and a host's foot inset (I21), when it has one;
+ * the board, when it is the walnut (I64), its edge's width and the names it carved this frame (I64-c).
+ */
 export interface TrayLaid {
   readonly rect: DrawerRect;
   readonly rowBase: number;
   readonly frac: number;
   readonly dim: number;
   readonly foot?: number;
-}
-
-/** The research's pcg (shader.js `pcg`), in 32-bit integer arithmetic. */
-function pcg(v: number): number {
-  const s = (Math.imul(v >>> 0, 747796405) + 2891336453) >>> 0;
-  const w = Math.imul(((s >>> ((s >>> 28) + 4)) ^ s) >>> 0, 277803737) >>> 0;
-  return ((w >>> 22) ^ w) >>> 0;
-}
-
-/** The hash texture's side: the noise tiles every 256 lattice cells (for a band of F per pitch, every 256/F pitches). */
-export const HASH_SIZE = 256;
-
-/**
- * The PRE-GATHERED noise (design-017 §6.7), 256² rgba8 — each texel the four corners one value-noise lookup interpolates, so a band is
- * ONE load: texel (i, j) holds the research's hash of lattice points (i, j), (i+1, j), (i, j+1), (i+1, j+1) (`pcg(i ^ pcg(j))`, its
- * top 8 bits), wrapping at the side; each band reads it at its own offset. It tiles every 256 cells of a band's lattice.
- */
-export function hashTexels(): Uint8Array<ArrayBuffer> {
-  const N = HASH_SIZE;
-  const h = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) { const r = pcg(j); for (let i = 0; i < N; i++) h[j * N + i] = pcg((i ^ r) >>> 0) >>> 24; }
-  const out = new Uint8Array(N * N * 4);
-  for (let j = 0; j < N; j++) {
-    for (let i = 0; i < N; i++) {
-      const i1 = (i + 1) % N;
-      const j1 = (j + 1) % N;
-      const o = (j * N + i) * 4;
-      out[o] = h[j * N + i] as number;
-      out[o + 1] = h[j * N + i1] as number;
-      out[o + 2] = h[j1 * N + i] as number;
-      out[o + 3] = h[j1 * N + i1] as number;
-    }
-  }
-  return out;
+  readonly board?: "walnut";
+  readonly edge?: number;
+  readonly names?: number;
+  /** The boxes the walnut kept its holes off this frame (I64-c, I64-f — screen CSS px): its names' first, then a host's clear rects. */
+  readonly keep?: readonly KeepOut[];
 }
 
 /** A band of F cycles per pitch at a footprint of `fp` pitches per device px: kept while a cycle spans ≥ 4 px, gone at 2 (tray.wgsl's fade). */
@@ -117,11 +111,19 @@ export class TrayPass {
   private group: GPUBindGroup | null = null;
   private boundAssets = -1;
   private last: TrayLaid | null = null;
-  private constructor(device: GPUDevice, mat: MatPass, pipelines: readonly [GPURenderPipeline, GPURenderPipeline], layout: GPUBindGroupLayout) {
+  /** The walnut board's GPU half (I64; tray/walnut-pass.ts) — null on a ground whose mount asked for none. */
+  private readonly wood: WalnutPass | null;
+  /** Its group: the tray's bindings and the walnut's, made again when the mat's assets or the walnut's resources are. */
+  private woodGroup: GPUBindGroup | null = null;
+  private woodBound = "";
+  /** The board the last prepare laid (I64). */
+  private board: "hardboard" | "walnut" = "hardboard";
+  private constructor(device: GPUDevice, mat: MatPass, pipelines: readonly [GPURenderPipeline, GPURenderPipeline], layout: GPUBindGroupLayout, wood: WalnutPass | null) {
     this.device = device;
     this.mat = mat;
     [this.pipeline, this.veilPipeline] = pipelines;
     this.layout = layout;
+    this.wood = wood;
     this.sampler = device.createSampler({ label: "tray/pegboard/noise", magFilter: "linear", minFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
     this.trayBuf = uniformBuffer(device, TrayUniforms.size, "tray/pegboard/uniforms");
     this.lightBuf = uniformBuffer(device, MatUniforms.size, "tray/pegboard/light");
@@ -129,9 +131,13 @@ export class TrayPass {
     device.queue.writeTexture({ texture: this.hash }, hashTexels(), { bytesPerRow: HASH_SIZE * 4 }, [HASH_SIZE, HASH_SIZE]);
   }
 
-  /** The pipeline on `format`, sampling `mat`'s blue noise (the root's: its assets are every slot's). */
+  /**
+   * The pipeline on `format`, sampling `mat`'s blue noise (the root's: its assets are every slot's) — and, when `src` carries the walnut's
+   * program (I64, `trayShaders(text, { walnut: true })`), the walnut's GPU half beside it.
+   */
   static async create(device: GPUDevice, format: GPUTextureFormat, src: TrayShaders, mat: MatPass): Promise<TrayPass> {
-    const module = await compile(device, compose(src));
+    const { walnut, ...board } = src;
+    const module = await compile(device, compose(board));
     const layout = bindLayout(device, [
       { binding: 0, stages: ["fragment"], buffer: "uniform" },
       { binding: 1, stages: ["vertex", "fragment"], buffer: "uniform" },
@@ -140,11 +146,14 @@ export class TrayPass {
       { binding: 4, stages: ["fragment"], texture: "float" },
     ], "tray/pegboard");
     const pl = device.createPipelineLayout({ label: "tray/pegboard", bindGroupLayouts: [layout] });
-    const pipelines = await Promise.all([
-      renderPipeline(device, { label: "tray/pegboard", layout: pl, module, format, blend: BLEND_PREMUL }),
-      renderPipeline(device, { label: "tray/pegboard/veil", layout: pl, module, format, blend: BLEND_PREMUL, vertex: "vs_veil", fragment: "fs_veil" }),
+    const [pipelines, wood] = await Promise.all([
+      Promise.all([
+        renderPipeline(device, { label: "tray/pegboard", layout: pl, module, format, blend: BLEND_PREMUL }),
+        renderPipeline(device, { label: "tray/pegboard/veil", layout: pl, module, format, blend: BLEND_PREMUL, vertex: "vs_veil", fragment: "fs_veil" }),
+      ]),
+      walnut === undefined ? null : WalnutPass.create(device, format, walnut),
     ]);
-    return new TrayPass(device, mat, pipelines as [GPURenderPipeline, GPURenderPipeline], layout);
+    return new TrayPass(device, mat, pipelines as [GPURenderPipeline, GPURenderPipeline], layout, wood);
   }
 
   /**
@@ -155,41 +164,53 @@ export class TrayPass {
   prepare(view: View & { readonly dpr: number }, theme: GroundTheme, grid: GridConfig, frame: MatFrame | undefined, inputs: TrayFrameInputs): number {
     const P = DRAWER.pitch;
     const p = Math.min(Math.max(inputs.p, 0), 1);
-    const rect = drawerRect(view.width, view.height, p);
+    const walnut = inputs.board === "walnut";
+    if (walnut && this.wood === null) throw new Error("[ice] tray: a walnut board needs its program — the ground's tray made from trayShaders(text, { walnut: true }) (petition I64)");
+    this.board = walnut ? "walnut" : "hardboard";
+    const bleed = bleeds(inputs);
+    const rect = drawerRect(view.width, view.height, p, bleed);
     const { rowBase, frac } = carry(inputs.scroll, P);
     const foot = inputs.foot !== undefined && inputs.foot > 0 ? inputs.foot : 0;
     this.foot = foot;
+    const said = walnut ? { board: "walnut" as const, edge: WOOD_DRAWER.edge } : {};
     if (p <= 0) {
-      this.last = { rect, rowBase, frac, dim: 0, ...(foot > 0 ? { foot } : {}) };
+      this.last = { rect, rowBase, frac, dim: 0, ...(foot > 0 ? { foot } : {}), ...said, ...(walnut ? { names: 0, keep: [] } : {}) };
       this.quads = 0;
       return 0;
     }
+    const shape = shapeOf(inputs);
     const L = TRAY_LOOK.lamp;
     const g = Math.hypot(L[0], L[1]) || 1;
-    const S = DRAWER.shadow.lamp;
-    const Rm = DRAWER.shadow.room;
+    const S = shape.shadow.lamp;
+    const Rm = shape.shadow.room;
     const fp = 1 / (P * view.dpr);
     const dim = (DRAWER.dim.day + (DRAWER.dim.night - DRAWER.dim.day) * Math.min(Math.max(theme.matLight.night, 0), 1)) * p;
     const T = TRAY_LOOK;
+    // the board's outline, its carry, its dim, its lamp and shadows and its fades — both boards'; then each board's own
     const values: Partial<Record<TrayField, number | readonly number[]>> = {
       view: [view.width, view.height, view.dpr, P],
       rect: [rect.x, rect.y, rect.w, rect.h],
       rowBase, frac, fp, dim,
-      shape: [DRAWER.radius, DRAWER.arris, DRAWER.inner.alpha, DRAWER.inner.width],
-      hole: [PEG.holeR, PEG.holeHalf, PEG.rimK, PEG.border],
-      depth: [PEG.thick, PEG.gap, PEG.colPhase, PEG.rowPhase],
+      shape: [shape.radius, shape.edge, shape.inner.alpha, shape.inner.width],
       lamp: [L[0], L[1], L[2], T.lampSize],
       room: [Rm.sigma, Rm.alpha, 0, 0],
       shadow: [S.sigma, S.alpha, (-L[0] / g) * S.push, (-L[1] / g) * S.push],
-      face: [...T.face, 0], faceSrgb: [...T.faceSrgb, 0], edge: [...T.edge, 0],
-      cavity: [T.cavity.edge, T.cavity.heart, T.cavity.width, 0],
-      keepFace: [keep(fp, 6 * Math.sqrt(10)), 0, keep(fp, 85), keep(fp, 190)],
-      // the flecks fade by their cell; their strokes are anti-aliased in the shader (tray.wgsl `peg_flecks`)
-      keepFine: [keep(fp, 210), keep(fp, 42), keep(fp, 105), 0],
-      keepEdge: [keep(fp, 9), keep(fp, 18), keep(fp, 36), 0],
       fade: [DRAWER.fade, DRAWER.header, foot, Math.max(0, inputs.footFade ?? DRAWER.fade)],
+      ...(walnut ? {} : {
+        hole: [PEG.holeR, PEG.holeHalf, PEG.rimK, PEG.border],
+        depth: [PEG.thick, PEG.gap, PEG.colPhase, PEG.rowPhase],
+        face: [...T.face, 0], faceSrgb: [...T.faceSrgb, 0], edge: [...T.edge, 0],
+        cavity: [T.cavity.edge, T.cavity.heart, T.cavity.width, 0],
+        keepFace: [keep(fp, 6 * Math.sqrt(10)), 0, keep(fp, 85), keep(fp, 190)],
+        // the flecks fade by their cell; their strokes are anti-aliased in the shader (tray.wgsl `peg_flecks`)
+        keepFine: [keep(fp, 210), keep(fp, 42), keep(fp, 105), 0],
+        keepEdge: [keep(fp, 9), keep(fp, 18), keep(fp, 36), 0],
+      }),
     };
     this.tray.set(values);
+    // the walnut's own (I64): its block, and its carved names where the frame draws its specimens
+    // — and a host's clear rects (I64-f) on screen where the drawer is drawn this frame
+    const named = this.wood !== null && walnut ? this.wood.prepare({ dpr: view.dpr, bleed, atlas: inputs.names, specimens: inputs.specimens ?? [], clear: clearKeepOut(inputs.clear ?? [], rect) }, P) : 0;
     const gobo = grid.mat.gobo;
     const noise = frame?.noise ?? [0, 0];
     const light: Partial<Record<MatField, number | readonly number[]>> = {
@@ -202,7 +223,7 @@ export class TrayPass {
     this.upload(this.trayBuf, this.tray.view(), this.sentTray);
     this.upload(this.lightBuf, this.light.view(), this.sentLight);
     this.sent = true;
-    this.last = { rect, rowBase, frac, dim, ...(foot > 0 ? { foot } : {}) };
+    this.last = { rect, rowBase, frac, dim, ...(foot > 0 ? { foot } : {}), ...said, ...(walnut ? { names: named, keep: this.wood?.kept ?? [] } : {}) };
     this.quads = 1;
     return 1;
   }
@@ -216,8 +237,20 @@ export class TrayPass {
     this.device.queue.writeBuffer(buf, 0, bytes);
   }
 
-  /** A pipeline and the group, bound (the group remade when the mat's assets change). */
+  /** A pipeline and the group, bound (the group remade when the mat's assets change) — the walnut's own group for its pipelines (I64). */
   private bind(pass: GPURenderPassEncoder, pipeline: GPURenderPipeline): void {
+    const wood = this.board === "walnut" ? this.wood : null;
+    if (wood !== null) {
+      const own = wood.resources();
+      const key = `${this.mat.assetVersion}|${own.made}`;
+      if (this.woodGroup === null || this.woodBound !== key) {
+        this.woodGroup = bindGroup(this.device, wood.layout, [this.lightBuf, this.trayBuf, this.mat.noiseTexture.createView(), this.sampler, this.hash.createView(), ...own.entries], "tray/walnut");
+        this.woodBound = key;
+      }
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, this.woodGroup);
+      return;
+    }
     if (this.group === null || this.boundAssets !== this.mat.assetVersion) {
       this.group = bindGroup(this.device, this.layout, [this.lightBuf, this.trayBuf, this.mat.noiseTexture.createView(), this.sampler, this.hash.createView()], "tray/pegboard");
       this.boundAssets = this.mat.assetVersion;
@@ -228,13 +261,27 @@ export class TrayPass {
 
   /**
    * The drawer UNDER its specimens into the open pass — over everything drawn so far (the caller left the scissor on the whole view):
-   * the dim, the drawer's shadows, and the board to its edge.
+   * the dim, the drawer's shadows, and the board to its edge — the walnut's when the frame names it (I64).
    */
   draw(pass: GPURenderPassEncoder): void {
     if (this.quads === 0) return;
-    pass.pushDebugGroup("tray/pegboard");
-    this.bind(pass, this.pipeline);
+    const wood = this.board === "walnut" ? this.wood : null;
+    pass.pushDebugGroup(wood !== null ? "tray/walnut" : "tray/pegboard");
+    this.bind(pass, wood !== null ? wood.pipeline : this.pipeline);
     pass.draw(6, 1, 0, 0);
+    pass.popDebugGroup();
+  }
+
+  /**
+   * Petition I64-c — THE CARVED NAMES, in the walnut board: after it and before what hangs on it (so the specimens' shadows fall over
+   * them and the veil fades them as it fades the specimens), under the caller's scissor (the drawer's face) — one quad a name.
+   */
+  drawNames(pass: GPURenderPassEncoder): void {
+    const wood = this.board === "walnut" ? this.wood : null;
+    if (this.quads === 0 || wood === null || wood.named === 0) return;
+    pass.pushDebugGroup("tray/walnut/names");
+    this.bind(pass, wood.namesPipeline);
+    pass.draw(6, wood.named, 0, 0);
     pass.popDebugGroup();
   }
 
@@ -245,8 +292,9 @@ export class TrayPass {
    */
   drawVeil(pass: GPURenderPassEncoder): void {
     if (this.quads === 0) return;
-    pass.pushDebugGroup("tray/pegboard/veil");
-    this.bind(pass, this.veilPipeline);
+    const wood = this.board === "walnut" ? this.wood : null;
+    pass.pushDebugGroup(wood !== null ? "tray/walnut/veil" : "tray/pegboard/veil");
+    this.bind(pass, wood !== null ? wood.veilPipeline : this.veilPipeline);
     pass.draw(this.foot > 0 ? 12 : 6, 1, 0, 0);
     pass.popDebugGroup();
   }
@@ -254,5 +302,5 @@ export class TrayPass {
   /** What the last prepare laid (a rig's witness). */
   get laid(): TrayLaid | null { return this.last; }
 
-  dispose(): void { this.trayBuf.destroy(); this.lightBuf.destroy(); this.hash.destroy(); }
+  dispose(): void { this.trayBuf.destroy(); this.lightBuf.destroy(); this.hash.destroy(); this.wood?.dispose(); }
 }

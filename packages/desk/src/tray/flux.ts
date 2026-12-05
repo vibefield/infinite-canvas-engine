@@ -8,7 +8,8 @@
 
 import type { TrayScreenFrame } from "@ice/core";
 import { settled, spring } from "../kit/springs";
-import { band, DRAWER, drawerRect, scrollRange, slideEase, type TrayOptions } from "./drawer";
+import { band, bleeds, DRAWER, drawerLay, drawerRect, scrollRange, shapeOf, slideEase, type TrayOptions } from "./drawer";
+import type { KeepOut } from "./names";
 import type { TrayFrameInputs } from "./pass";
 
 /** The facts the flux follows (core's `Tray` and `TrayContent`, as read). */
@@ -39,6 +40,8 @@ export interface TrayFluxState {
   readonly band: number;
   readonly hovers: Readonly<Record<string, number>>;
   readonly live: boolean;
+  /** Petition I64-f — a host's clear rects as they stand (`clear`), CSS px from the drawer's top-left ([] — none). */
+  readonly clear: readonly KeepOut[];
 }
 
 export interface TrayFlux {
@@ -55,15 +58,27 @@ export interface TrayFlux {
   /** The pins in force (null: none). */
   pinned(): TrayPin | null;
   pin(pin: TrayPin | null): void;
+  /**
+   * Petition I64-f — keep a host's CLEAR rects (null — none): CSS px from the drawer's top-left, no hole drilled in them; the walnut's
+   * frames carry them to the pass (the hardboard's holes are its own). The caller wakes a frame.
+   */
+  clear(rects: readonly KeepOut[] | null): void;
   state(): TrayFluxState;
 }
 
 const EPS = 1e-4;
 
-/** `foot` (petition I21 — the host's, read at the mount): the drawer's foot inset — the range grows by it, the pose seam and the pass are told it. */
+/**
+ * `foot` (petition I21 — the host's, read at the mount): the drawer's foot inset — the range grows by it, the pose seam and the pass are
+ * told it. `board` (petition I64): the walnut's — the pass is told it, and its edge lays the header (the pose seam's `head`); `bleed`
+ * (I64, the walnut's): the drawer spans the view, and the pose seam is told the lay's band (`lay`), where the specimens hang.
+ */
 export function createTrayFlux(opts: TrayOptions = {}): TrayFlux {
   const foot = opts.foot ?? 0;
   const footFade = opts.footFade ?? DRAWER.fade;
+  const walnut = opts.board === "walnut";
+  const bleed = bleeds(opts);
+  const edge = shapeOf(opts).edge;
   let facts: TrayFacts | null = null;
   // the slide's tween: from `from` toward `to`, started at `t0` (−1: not yet stepped since the fact moved)
   let p = 0;
@@ -78,6 +93,8 @@ export function createTrayFlux(opts: TrayOptions = {}): TrayFlux {
   let moving = false;
   // the specimens' hover (K5a): a critically damped spring per type toward 1 under the mouse, 0 elsewhere — a type at rest at 0 is dropped
   const hovers = new Map<string, { v: number; dv: number }>();
+  // a host's clear rects (I64-f), as they stand
+  let cleared: readonly KeepOut[] = [];
 
   return {
     read(f) {
@@ -123,12 +140,13 @@ export function createTrayFlux(opts: TrayOptions = {}): TrayFlux {
       const P = pinned;
       const pp = P?.p ?? p;
       const pb = P?.band ?? shown;
-      const rect = drawerRect(vw, vh, pp);
+      const rect = drawerRect(vw, vh, pp, bleed);
       // `face` (K9): the board's height — its face runs to the outline (design-018 §2) — `scrollRange`'s own, so core's clamp and this range are one law;
       // `head` (design-018 R4): the edge and the clear header under it, where nothing of the content shows — core never picks a specimen there;
-      // `foot` (I21): a host's inset at the bottom edge, the same there — both laws take the face less it
-      drawn = { x: rect.x, y: rect.y, w: rect.w, h: rect.h, p: pp, max: scrollRange(vw, vh, f.bottom ?? 0, foot), pitch: DRAWER.pitch, scroll: f.scroll + pb, face: rect.h, head: DRAWER.arris + DRAWER.header, ...(foot > 0 ? { foot } : {}) };
-      return { p: pp, scroll: f.scroll + pb, ...(foot > 0 ? { foot, footFade } : {}) };
+      // `foot` (I21): a host's inset at the bottom edge, the same there — both laws take the face less it;
+      // `lay` (I64): edge to edge, the band the specimens hang across — the middle, where a floating board lays them
+      drawn = { x: rect.x, y: rect.y, w: rect.w, h: rect.h, p: pp, max: scrollRange(vw, vh, f.bottom ?? 0, foot), pitch: DRAWER.pitch, scroll: f.scroll + pb, face: rect.h, head: edge + DRAWER.header, ...(foot > 0 ? { foot } : {}), ...(bleed ? { lay: drawerLay(vw, vh) } : {}) };
+      return { p: pp, scroll: f.scroll + pb, ...(foot > 0 ? { foot, footFade } : {}), ...(walnut ? { board: "walnut" as const } : {}), ...(bleed ? { bleed: true } : {}), ...(walnut && cleared.length > 0 ? { clear: cleared } : {}) };
     },
 
     live: () => moving && pinned === null,
@@ -136,6 +154,7 @@ export function createTrayFlux(opts: TrayOptions = {}): TrayFlux {
     lift: (type) => hovers.get(type)?.v ?? 0,
     pinned: () => pinned,
     pin(pin) { pinned = pin; },
-    state: () => ({ facts, p, since: t0, band: shown, hovers: Object.fromEntries([...hovers].map(([k, h]) => [k, h.v])), live: moving }),
+    clear(rects) { cleared = rects === null ? [] : rects.map((r) => ({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 })); },
+    state: () => ({ facts, p, since: t0, band: shown, hovers: Object.fromEntries([...hovers].map(([k, h]) => [k, h.v])), live: moving, clear: cleared }),
   };
 }

@@ -53,7 +53,8 @@ import { LAYER_IDLE_MS } from "../kit/layer";
 import { DEFAULT_GRID, type GridConfig } from "../mat/grid";
 import { type GroundTheme, kindPalette, type Palette } from "../theme";
 import { objectKindOf } from "../object";
-import { drawerRect, type TrayOptions } from "../tray/drawer";
+import { bleeds, drawerLay, drawerRect, shapeOf, type TrayOptions } from "../tray/drawer";
+import type { NameRaster } from "../tray/names";
 import { createTrayFlux, type TrayFlux } from "../tray/flux";
 import { type CarryGhost, type CarrySpecimen, createTrayCarry, type TrayCarry } from "../tray/carry";
 import { carriedFrame, carrySlot, specimenFrames, type TrayCarriedFrame, type TraySpecimen, type TraySpecimenFrame } from "../tray/specimens";
@@ -82,8 +83,10 @@ export interface DeskReflectorOptions {
   readonly onFrame?: () => void;
   /** The kinds' own state on this desk (`KindLocal`, by kind name): what the tray's carried objects are drawn with, as the builder's are (K5b). */
   readonly locals?: ReadonlyMap<string, KindLocal>;
-  /** The drawer as the host set it (petition I21 — `deskLayer({ tray })`): its foot inset. */
+  /** The drawer as the host set it (`deskLayer({ tray })`): its foot inset (petition I21), its board and its bleed (petition I64). */
   readonly tray?: TrayOptions;
+  /** Petition I64-c — what cuts the walnut's carved names (the host's raster, or the desk's own canvas): every hung label at the frame's ratio. */
+  readonly names?: NameRaster;
   /**
    * THE KIND BOUNDARY (petition I24, faults.ts): the tray's specimens and carried copies are recorded through it (a missing kind's are the
    * missing face; a throw is a strike), and a missing kind is never asked for its look again.
@@ -344,8 +347,16 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
         if (specimens.length > 0) {
           ground.warmTray(specimens.map((q) => [q.type, q.kind.name] as const), trayLanded);
           for (const q of specimens) if (q.local !== undefined) faced.set(q.key, { kind: q.kind.name, local: q.local as KindLocal });
-          drawnSpecimens = specimenFrames(specimens, { rect: drawerRect(vp.w, vp.h, trayed.p), scroll: trayed.scroll, ...(trayed.foot !== undefined ? { foot: trayed.foot } : {}) }, { view: { width: vp.w, height: vp.h, dpr }, theme, grid, looks, lift: (t) => tray.lift(t), ...(faults !== undefined ? { faults } : {}) });
+          // the drawer as the flux drew it — the walnut's shape (I64), and edge to edge the lay's band the specimens hang across
+          const bleed = bleeds(trayed);
+          const drawn = { rect: drawerRect(vp.w, vp.h, trayed.p, bleed), scroll: trayed.scroll, ...(trayed.foot !== undefined ? { foot: trayed.foot } : {}), ...(trayed.board === "walnut" ? { shape: shapeOf(trayed) } : {}), ...(bleed ? { lay: drawerLay(vp.w, vp.h) } : {}) };
+          drawnSpecimens = specimenFrames(specimens, drawn, { view: { width: vp.w, height: vp.h, dpr }, theme, grid, looks, lift: (t) => tray.lift(t), ...(faults !== undefined ? { faults } : {}) });
           trayed = { ...trayed, specimens: drawnSpecimens };
+          // the walnut's carved names (I64-c): every hung label cut at the frame's ratio — one atlas while they stand, the pass places each
+          if (trayed.board === "walnut" && opts.names !== undefined) {
+            const atlas = opts.names.atlas([...new Set(specimens.map((q) => q.label).filter((l) => l !== ""))].sort(), dpr);
+            if (atlas !== null) trayed = { ...trayed, names: atlas };
+          }
         }
       }
       // THE TAKE (K5b): its motion stepped on the facts — the take, the specimens as drawn, the insert ghosts — before the desk is built,

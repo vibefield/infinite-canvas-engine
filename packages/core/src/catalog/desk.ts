@@ -262,6 +262,12 @@ export const Tray = defineComponent("Tray", {
    */
   only: field("string", { default: "" }),
   /**
+   * Petition I64 — THE HOLD on the set: true while a host HOLDS it (`setTrayOnly(world, types, { hold: true })`): then it stands
+   * whatever the frame hangs of it, never dropped — an empty one (`only` "[]") or one that hangs nothing shows an EMPTY face — until
+   * the host clears it or says a set without the hold. Written with `only` by `setTrayOnly`, and false wherever `only` is none.
+   */
+  hold: field("bool", { default: false }),
+  /**
    * Petition I54 — THE HIDDEN: the object types the board does not hang ("" — none), JSON `string[]`, sorted, each once. A host's
    * word (a person's per-object switch), never durable, never synced: a desk remounted on one engine keeps it, a new world starts with
    * none. Its one writer is the op `setTrayHidden` (the desk door's `hide`); `trayLay` reads it before everything else it lays by: a
@@ -298,7 +304,8 @@ export const TrayIntent = defineResource(
 
 /**
  * Runtime, on the TRAY entity (design-017 §8; K5a): what the lattice law last laid (systems/tray.ts `createTrayLay`) — the drawer's
- * width it laid for (CSS px, the renderer's word through the pose seam), the content's foot (board px — the scroll's range is that
+ * width it laid for (CSS px, the renderer's word through the pose seam; petition I64: its lay's band, when the board runs edge to
+ * edge), the content's foot (board px — the scroll's range is that
  * plus a pitch less the face, the renderer's to say) and how many lays so far (a renderer re-reads the specimens when it moves).
  * design-018 §6 (R2): `present`, what the frame could hang before the category's filter and the set (petition I54; a hidden type
  * counted nowhere) — its entries' categories in the lay's order with their counts, JSON `[id, count][]` ("" for an entry that names
@@ -316,8 +323,8 @@ export const TrayContent = defineComponent("TrayContent", {
 
 /**
  * Runtime tag: a SPECIMEN (design-017 §8; K5a) — a kind hung on the pegboard tray: `ChildOf` the tray entity (which roots its
- * runtime canvas), `PrefabId` the kind's widget type, `Position` board px (x from the drawer's left edge, y down from the board's
- * top at scroll 0), `Size` its hang's, its entry's props over the widget's defaults. Spawned equipped (no capability tag, no
+ * runtime canvas), `PrefabId` the kind's widget type, `Position` board px (x from the drawer's left edge — its lay's band's, petition
+ * I64, when the board runs edge to edge — y down from the board's top at scroll 0), `Size` its hang's, its entry's props over the widget's defaults. Spawned equipped (no capability tag, no
  * rider, no behaviour — nothing acts on it) and under a canvas that is no frame, so never `Active`: the desk's stack never picks,
  * selects, culls or saves one; never durable, never synced. A host that walks "the document's widgets" by `[Position, Size, PrefabId]`
  * excludes it (`Not(Specimen)`) — a durable transaction over a runtime entity is refused ("op references an entity not in this store").
