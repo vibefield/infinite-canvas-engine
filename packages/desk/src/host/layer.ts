@@ -376,7 +376,7 @@ export interface TrayAnchor {
    * A host's token ("4 new") rides it and drops when it turns null: the host cleared it, or the lay dropped it — a frame that hangs
    * none of it (a container entered that takes none, kinds this desk was not mounted with) drops the set for good, and the host says
    * it again. While it stands, `category` reads "" and `categories`/`entries` stay the frame's whole hang (a host's chips may quiet
-   * themselves).
+   * themselves). A HELD set (petition I64, `tray.only(types, { hold: true })`) is never dropped: it reads as asked, [] for an empty one.
    */
   readonly only: readonly string[] | null;
   /**
@@ -423,9 +423,12 @@ export interface DeskTrayDoor {
    * every set asked here, the next frame publishes the anchor whatever moved: `subscribe` is told the board's answer — `anchor().only`
    * the set, or null when it was dropped — and `focus` walks the lay's record from then, so a host focuses the set's first specimen
    * there. Never durable: a desk remounted on one engine keeps it; a new world — a new engine, a document switch — starts with none.
-   * Throws unless `types` is null or an array of strings.
+   * Petition I64 — `{ hold: true }`: the host HOLDS the set (a search's matches) — it stands whatever the frame hangs of it, never
+   * dropped: an empty list, or types the frame does not hang, lays an EMPTY face (no specimen, the board's wood and holes),
+   * `anchor().only` saying it ([] for the empty one), the category "" and `focus` walking what hangs (nothing: ""); `null` clears it.
+   * Throws unless `types` is null or an array of strings, and `hold` absent or a boolean.
    */
-  only(types?: readonly string[] | null): readonly string[] | null;
+  only(types?: readonly string[] | null, opts?: { readonly hold?: boolean }): readonly string[] | null;
   /**
    * Petition I54 — THE HIDDEN: the object types the board does not hang while the desk still draws them — set when given (core's
    * `setTrayHidden`, the fact `Tray.hidden`; `[]` hides none), and returned (sorted). A hidden type gets no specimen, so no hover, no
@@ -1807,9 +1810,11 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         },
         categories: () => trayCategories(world),
         // petition I54: the set laid across the categories, and the types the board does not hang — the world's facts, core's ops
-        only(types) {
+        only(types, opts) {
           if (types !== undefined) {
-            setTrayOnly(world, types);
+            const hold = opts?.hold;
+            if (hold !== undefined && typeof hold !== "boolean") throw new Error(`[ice] tray.only: \`hold\` is ${JSON.stringify(hold) ?? String(hold)} — a boolean`);
+            setTrayOnly(world, types, { hold: hold === true });
             // the host is TOLD the board's answer: the next frame publishes the anchor whatever moved — a set the frame hangs none of
             // is dropped by the next lay with nothing re-laid and nothing drawn, and a host's token waits on `subscribe` for it
             trayPublished = "";

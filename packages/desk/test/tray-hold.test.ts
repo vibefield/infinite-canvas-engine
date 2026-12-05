@@ -22,7 +22,6 @@ const SHEETS = (["a", "a", "b"] as const).map((category, i) =>
     tray: { label: `S${i}`, category, order: i, hang: { w: 110, h: 110, accessory: "hook", pegs: [[0, -0.5]] } },
   }),
 );
-type Only = (types?: readonly string[] | null, opts?: { readonly hold?: boolean }) => readonly string[] | null;
 
 describe("a held set at the desk's door (petition I64-d)", () => {
   it("stands empty: the face lays nothing, the anchor says [], the category \"\", the focus walks nothing; cleared, every object again", async () => {
@@ -31,7 +30,7 @@ describe("a held set at the desk's door (petition I64-d)", () => {
       m.toSleep();
       m.handle.tray.open();
       m.toSleep();
-      const only = m.handle.tray.only as unknown as Only;
+      const only: typeof m.handle.tray.only = (types, opts) => m.handle.tray.only(types, opts);
       expect(m.handle.tray.state().specimens.length).toBe(3);
       m.handle.tray.category("b");
       m.toSleep();
@@ -57,7 +56,7 @@ describe("a held set at the desk's door (petition I64-d)", () => {
       m.toSleep();
       m.handle.tray.open();
       m.toSleep();
-      const only = m.handle.tray.only as unknown as Only;
+      const only: typeof m.handle.tray.only = (types, opts) => m.handle.tray.only(types, opts);
       expect(only([])).toBeNull();
       expect(only(["i64d.nothing"])).toEqual(["i64d.nothing"]);
       m.toSleep();
