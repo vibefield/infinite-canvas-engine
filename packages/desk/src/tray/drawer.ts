@@ -79,6 +79,12 @@ export interface TrayOptions {
    * the LAY stays where it lays today (`drawerLay` — the middle, whole pitches, at most 1120).
    */
   readonly bleed?: boolean;
+  /**
+   * Petition I64-c — the CSS font family the walnut's carved names are cut in (the host's sans: `600 10.5px <family>`, tracked 0.25 —
+   * tray/names.ts `NAME`); the walnut's alone. Absent, the desk's own sans. A host that cuts its names itself lends its raster instead
+   * (`TRAY_NAMES`).
+   */
+  readonly nameFont?: string;
 }
 
 /**

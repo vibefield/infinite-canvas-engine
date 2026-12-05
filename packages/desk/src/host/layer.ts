@@ -65,6 +65,7 @@ import type { KindDriver, KindLocal, ObjectDomHost } from "../kinds/world";
 import { worldChildren } from "../compose/children";
 import { BLOB_STORE, type BlobStore, PICTURE_DECODER } from "../kit/blobs";
 import { createServices, type Lent, service } from "../kit/services";
+import { nameRaster } from "./names";
 import { decodePicture } from "./picture";
 import { NO_DOCS, type TypingDocs } from "../docs";
 import { TEXT_RASTER, type TextRaster } from "../kit/raster";
@@ -79,6 +80,7 @@ import { instrumentSubmits, type SubmitInstrument } from "../submit-instrument";
 import type { GroundTheme, Palette } from "../theme";
 import { surface } from "./surface";
 import { DRAWER, shapeOf, type TrayOptions } from "../tray/drawer";
+import { TRAY_NAMES } from "../tray/names";
 import type { TrayFluxState, TrayPin } from "../tray/flux";
 import type { TrayLaid } from "../tray/pass";
 import { trayShaders } from "../tray/shaders";
@@ -114,7 +116,8 @@ export interface DeskLayerOptions {
    * out over `DRAWER.fade` above it — the header's mirror), where a host's line floats over the board; the scroll's range grows by it,
    * so the last line is still reached; the board runs to its edge. A finite number ≥ 0; absent, 0. And (petition I64) its `board`:
    * `"walnut"` — the walnut's program is made at the mount beside the hardboard's and the drawer draws it; absent or `"hardboard"`, the
-   * hardboard as ever; anything else is refused here, by its name.
+   * hardboard as ever; anything else is refused here, by its name. With the walnut: `bleed` (edge to edge) and `nameFont` (the family its
+   * carved names are cut in — the desk's own canvas cuts them, unless the host lends its own raster as `TRAY_NAMES`).
    */
   readonly tray?: TrayOptions;
   /**
@@ -747,6 +750,14 @@ function boardOf(board: unknown): TrayOptions["board"] {
   throw new Error(`[ice] deskLayer: \`tray.board\` is ${JSON.stringify(board) ?? String(board)} — "hardboard" or "walnut"`);
 }
 
+/** The face the walnut's names are cut in as a host names it (petition I64-c): a CSS font family, and the walnut's alone. */
+function nameFontOf(family: unknown, board: TrayOptions["board"]): string | undefined {
+  if (family === undefined) return undefined;
+  if (typeof family !== "string" || family.trim() === "") throw new Error(`[ice] deskLayer: \`tray.nameFont\` is ${JSON.stringify(family) ?? String(family)} — a CSS font family`);
+  if (board !== "walnut") throw new Error("[ice] deskLayer: `tray.nameFont` is the face the walnut board's names are carved in — name `tray.board: \"walnut\"` with it (the hardboard's tape keeps its own)");
+  return family;
+}
+
 /** Edge to edge as a host asks it (petition I64): a boolean, and the walnut's alone — the hardboard keeps its sawn border. */
 function bleedOf(bleed: unknown, board: TrayOptions["board"]): boolean {
   if (bleed === undefined || bleed === false) return false;
@@ -796,6 +807,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     const footFade = hostNumber("tray.footFade", opts.tray?.footFade);
     const board = boardOf(opts.tray?.board);
     const bleed = bleedOf(opts.tray?.bleed, board);
+    const nameFamily = nameFontOf(opts.tray?.nameFont, board);
     /** The drawer as the host set it (I21, I64), as the reflector, its flux and the anchor read it. */
     const trayOpts: TrayOptions = { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}), ...(board === "walnut" ? { board } : {}), ...(bleed ? { bleed } : {}) };
     const cursors = opts.cursors !== false;   // the host's word on the room's other people (I26), told it on the handle
@@ -980,6 +992,8 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       // …handed the desk's wake for a service whose work LANDS later (K7a — a sleeping loop steps and every kind is asked again)
       if (lend !== undefined) services.lend(lend({ use: services.use, wake: () => ctx.frame?.wake("desk:service") }), `the object "${t.type}"`);
     }
+    // the walnut's carved names (I64-c): cut by the raster the host lends (`TRAY_NAMES` — a Node host's, a test's) or the desk's own canvas
+    const names = board === "walnut" ? (services.use(TRAY_NAMES) ?? nameRaster({ ...(nameFamily !== undefined ? { family: nameFamily } : {}), document: doc })) : undefined;
     const drawn = (e: Entity): number | undefined => builder.rankOf(e);   // `builder` is made just below; the word is only asked at a tick
     // THE REGISTERED WAKES (K7a): the kinds a wake named since their last tick
     const frame = ctx.frame;
@@ -1220,11 +1234,14 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       theme: opts.theme, palette: opts.palette, grid, locals,
       ...(opts.maxDpr !== undefined ? { maxDpr: opts.maxDpr } : {}),
       ...(Object.keys(trayOpts).length > 0 ? { tray: trayOpts } : {}),
+      ...(names !== undefined ? { names } : {}),
       ...(opts.name !== undefined ? { name: opts.name } : {}),
       // a frame asked for outside the flush — a pin, an ink landing, the ground arriving, a theme: a sleeping loop wakes (K7a)
       onWake: (reason) => frame?.wake(`desk:${reason}`),
     });
     composed = true;   // the kinds' `redraw` and `frames` reach it from here (M24 LT1)
+    // a names' face that lands after a frame was drawn without it (I64-c): the board is drawn again, its names cut
+    const namesLanded = names?.onVersion?.(() => compose.wake("tray"));
     motionQuery?.addEventListener("change", syncMotion);   // armed once `compose` exists (D7: never a listener over a binding in its TDZ)
 
     // THE KINDS' DRIVERS (D7 #5, D-D7-A.3): each object declared its own in `defineObject` — a pen, a carry, a leaf, the calendar's
@@ -1829,6 +1846,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         stopWake?.();
         stopText?.();
         stopHand?.();
+        namesLanded?.();
         listeners.clear();
         trayListeners.clear();
         statusHeard.clear();

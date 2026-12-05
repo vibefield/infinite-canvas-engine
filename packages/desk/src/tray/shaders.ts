@@ -9,11 +9,11 @@
 // light's text), so a host that asks for no walnut compiles the hardboard's program as it always was, token for token. The walnut's is
 // the hardboard's with the wood laid in — its record beside the tray's, wood.wgsl after tray.wgsl (whose carry, outline, blur and
 // colour law it calls by name), and its entry the hardboard's, token for token (the layout's bindings and the drawer's quads, `vs` and
-// `vs_veil`), followed by the walnut's own block and fragments.
+// `vs_veil`), followed by the walnut's own block, its carved names' (I64-c — their record, `TrayName`) and its entries.
 
 import type { ComposeOptions } from "../engine/shader";
 import { kitWgsl, type ShaderText } from "../kit/wgsl";
-import { TrayUniforms, WoodUniforms } from "./layout";
+import { TrayNameStruct, TrayUniforms, WoodUniforms } from "./layout";
 
 /** The tray's own shader files (the kit's pieces come by name): the hardboard's module and entry, the walnut's (I64). */
 export const TRAY_SHADER_FILES = { tray: "tray/tray.wgsl", trayPass: "tray/tray-pass.wgsl", wood: "tray/wood.wgsl", woodPass: "tray/wood-pass.wgsl" } as const;
@@ -37,7 +37,7 @@ export function trayShaders(text: ShaderText, opts: { readonly walnut?: boolean 
   }, text);
   if (opts.walnut !== true) return board;
   const walnut = kitWgsl(["view", "sdf", "light"], {
-    structs: [TrayUniforms, WoodUniforms],
+    structs: [TrayUniforms, WoodUniforms, TrayNameStruct],
     modules: [{ label: "tray/tray.wgsl", text: t.tray }, { label: "tray/wood.wgsl", text: t.wood }],
     entry: { label: WALNUT_ENTRY, text: `${t.trayPass}\n${t.woodPass}` },
   }, text);

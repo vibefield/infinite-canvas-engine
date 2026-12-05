@@ -97,6 +97,18 @@ fn wood_lit(u: MatUniforms, t: TrayUniforms, srgb: vec3f, n: vec3f, noise: f32) 
   return tray_colour(u, clamp(srgb * pow(max(lam, 1.0), 1.0 / 2.2), vec3f(0.0), vec3f(1.0)), min(lam, 1.0), noise);
 }
 
+// ---- the carved names (I64-c)
+// The CARVED wood at a pixel of a name (`p` CSS px): `c` the name's cover there, `g` its slope (cover per CSS px) — the wood cut
+// `w.carve.x` deep under the cover, the cut's walls turned by the slope × the relief (`w.carve.y`) and lit by the board's lamp, the fill
+// (`w.ink`) laid at its share of the cover, taking the grain's tone a little (src/tray/names.ts `carvedAt` is its albedo on the CPU).
+fn wood_carved(ht: texture_2d<f32>, u: MatUniforms, t: TrayUniforms, w: WoodUniforms, p: vec2f, fpx: f32, noise: f32, c: f32, g: vec2f) -> vec3f {
+  let b = wood_point(t, p);
+  let n = normalize(vec3f(g * w.carve.y, 1.0));
+  var alb = wood_albedo(ht, t, w, b.x, b.R, b.fy, fpx) * (1.0 - w.carve.x * c);
+  alb = mix(alb, w.ink.rgb * (0.95 + 0.05 * (alb / max(w.early.rgb, vec3f(0.05)))), c * w.ink.w);
+  return wood_lit(u, t, alb, n, noise);
+}
+
 // ---- the board
 // The board point under a pixel (CSS px): x from the board's centre line, the carry's row and its fraction.
 struct WoodPoint { x: f32, R: i32, fy: f32 }

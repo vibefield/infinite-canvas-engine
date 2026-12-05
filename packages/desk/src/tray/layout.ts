@@ -41,4 +41,16 @@ export const WoodUniforms = defineStruct("WoodUniforms", [
   ["drill", "vec4f"],           // a hole's radius, its chamfer, its depth (CSS px), the first drilled row
   ["drill2", "vec4f"],          // the side margin (CSS px in from each side; < 0 — none), —, —, —
   ["floor", "vec4f"],           // a hole's floor: in the board's shade, lit; at its wall, at its middle
+  ["names", "vec4f"],           // I64-c: the names' atlas (texels, w and h); the boxes no hole is drilled in (their count); —
+  ["ink", "vec4f"],             // the carved names' fill (sRGB), its share of the cover
+  ["carve", "vec4f"],           // the cut's depth (the wood darkened under the cover), its walls' relief; —, —
+]);
+
+/**
+ * Petition I64-c — one carved NAME as the walnut's names pipeline reads it (a storage array, by instance): its cell on screen and in the
+ * names' atlas (src/tray/names.ts `namesOf`, placed by tray/pass.ts).
+ */
+export const TrayNameStruct = defineStruct("TrayName", [
+  ["at", "vec4f"],              // the cell on screen, device px: its top-left (x, y), its size (w, h)
+  ["cell", "vec4f"],            // the cell in the atlas, texels: its top-left (x, y); texels a device px (the atlas's ratio over the frame's); —
 ]);

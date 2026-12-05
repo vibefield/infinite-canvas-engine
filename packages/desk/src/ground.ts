@@ -908,10 +908,16 @@ export function drawTray(pass: GPURenderPassEncoder, size: { readonly w: number;
   tray.draw(pass);
   const rect = tray.laid?.rect;
   if (rect !== undefined) {
+    const [x, y, w, h] = scissorOf({ opacity: 1, portal: faceBox(rect, size.h / dpr, tray.laid?.foot ?? 0, tray.laid?.edge ?? DRAWER.arris) }, dpr, size);
+    // the walnut's carved names (I64-c): IN the board — after it, before what hangs on it and its shadows — under the face
+    if ((tray.laid?.names ?? 0) > 0 && w > 0 && h > 0) {
+      pass.setScissorRect(x, y, w, h);
+      tray.drawNames(pass);
+      pass.setScissorRect(0, 0, size.w, size.h);
+    }
     // each specimen through the drawer's face, once (design-018 §2: the finger notch — and its three scissors — retired)
     for (const s of slots ?? []) drawSlot(pass, size, dpr, { ...s, bare: true });
     if (marks !== null && marks.tagCount > 0) {
-      const [x, y, w, h] = scissorOf({ opacity: 1, portal: faceBox(rect, size.h / dpr, tray.laid?.foot ?? 0, tray.laid?.edge ?? DRAWER.arris) }, dpr, size);
       if (w > 0 && h > 0) {
         pass.setScissorRect(x, y, w, h);
         marks.drawTags(pass);
@@ -1268,9 +1274,10 @@ export class Ground {
 }
 
 
-/** The specimens' name tags this frame (K5a): each label centred under its specimen, in screen px. */
+/** The specimens' name tags this frame (K5a): each label centred under its specimen, in screen px — the hardboard's tape; the walnut carves its names instead (I64-c). */
 export function tagsOf(tray: TrayFrameInputs | undefined): { readonly label: string; readonly x: number; readonly y: number }[] {
   const P = DRAWER.pitch;
+  if (tray?.board === "walnut") return [];
   return (tray?.specimens ?? []).map((f) => ({ label: f.label, x: (f.screen.x0 + f.screen.x1) / 2, y: f.screen.y1 + 0.45 * P }));
 }
 

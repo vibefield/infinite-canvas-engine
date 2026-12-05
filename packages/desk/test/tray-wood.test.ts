@@ -164,7 +164,7 @@ describe("the walnut's program (tray/shaders.ts)", () => {
     const c = trayShaders(shaderText, { walnut: true }) as ReturnType<typeof trayShaders> & { walnut?: Parameters<typeof compose>[0] };
     expect(c.walnut).toBeDefined();
     const w = c.walnut as Parameters<typeof compose>[0];
-    expect((w.structs ?? []).map((s) => s.name)).toEqual(["MatUniforms", "TrayUniforms", "WoodUniforms"]);
+    expect((w.structs ?? []).map((s) => s.name)).toEqual(["MatUniforms", "TrayUniforms", "WoodUniforms", "TrayName"]);
     expect((w.modules ?? []).map((m) => m.label)).toEqual([KIT_WGSL_FILES.sdf, KIT_WGSL_FILES.light, "tray/tray.wgsl", "tray/wood.wgsl"]);
     // a module declares no binding (engine/shader.ts), so the hardboard's entry is laid first in the walnut's, token for token
     const files = shaderText({ trayPass: "tray/tray-pass.wgsl", woodPass: "tray/wood-pass.wgsl" });
