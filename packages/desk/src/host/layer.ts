@@ -34,7 +34,7 @@
 // source a screen-space selection menu is placed from — the marks' box around the selection as drawn,
 // published after every frame it changed.
 
-import { Camera, closeTray, defineQuery, Editing, type Entity, focusTray, frameParent, heldEntity, InsertGhost, type FramePickSlot, type HeldPoseSlot, type HeldPoseSource, HeldTool, type HeldToolDef, layBandOf, type HeldToolState, type MarqueeBuffer, type MenuActionDef, type MenuActionRange, type MenuActionState, menuActionsFor, type MenuStateSlot, type MenuStateSource, type NavFace, type NavGeometrySlot, NavTransition, NO_ENTITY, openTray, type PointPick, PrefabId, type PresentationTransitionAdapter, readActChoices, readHeldToolState, readMenuActionState, type ReflectorDef, scrollTray, selectedEntities, setTrayCategory, setTrayHidden, setTrayOnly, toggleTray, Tray, trayCategories, trayCategory, type TrayCategory, trayEntity, trayEntryCount, trayFocus, type TrayFocusMove, trayHidden, trayOnly, trayOpen, type TrayPoseSlot, type TrayPoseSource, type TrayScreenFrame, Viewport, type WidgetType, type World } from "@ice/core";
+import { Camera, closeTray, defineQuery, Editing, type Entity, focusTray, frameParent, heldEntity, InsertGhost, type FramePickSlot, type HeldPoseSlot, type HeldPoseSource, HeldTool, type HeldToolDef, type HeldToolState, type MarqueeBuffer, type MenuActionDef, type MenuActionRange, type MenuActionState, menuActionsFor, type MenuStateSlot, type MenuStateSource, type NavFace, type NavGeometrySlot, NavTransition, NO_ENTITY, openTray, type PointPick, PrefabId, type PresentationTransitionAdapter, readActChoices, readHeldToolState, readMenuActionState, type ReflectorDef, scrollTray, selectedEntities, setTrayCategory, setTrayHidden, setTrayOnly, toggleTray, Tray, trayCategories, trayCategory, type TrayCategory, trayEntity, trayEntryCount, trayFocus, type TrayFocusMove, trayHidden, trayOnly, trayOpen, type TrayPoseSlot, type TrayPoseSource, type TrayScreenFrame, Viewport, type WidgetType, type World } from "@ice/core";
 import { screenToWorld } from "@ice/kernel";
 import { flightCamera } from "../nav/flight";
 import { type Ambient, type AmbientMode, type AmbientPin, createAmbient } from "../compose/ambient";
@@ -356,10 +356,10 @@ export interface TrayAnchor {
   /**
    * The drawer's outline as drawn this frame (CSS px; its bottom runs on under the view) and its slide — null before its first frame, or
    * while a pin hides it — and its HEADER (design-018 R4, `DRAWER.header`): the clear band under the edge's inside, from `y` for `h`,
-   * where nothing of the board's content shows and the bar lays its chips. Petition I64: its LAY — the band the specimens hang across,
-   * its left edge and width (the drawer's own x and w, unless the board runs edge to edge: then the middle, where a floating board lays).
+   * where nothing of the board's content shows and the bar lays its chips. Petition I64: edge to edge, its LAY — the band the specimens
+   * hang across, its left edge and width (the middle, where a floating board lays); absent on a floating drawer, whose own x and w it is.
    */
-  readonly drawer: { readonly x: number; readonly y: number; readonly w: number; readonly p: number; readonly header: { readonly y: number; readonly h: number }; readonly lay: { readonly x: number; readonly w: number } } | null;
+  readonly drawer: { readonly x: number; readonly y: number; readonly w: number; readonly p: number; readonly header: { readonly y: number; readonly h: number }; readonly lay?: { readonly x: number; readonly w: number } } | null;
   readonly view: { readonly width: number; readonly height: number };
   /** The theme's night, 0 day … 1 the Moon (`MatLight.night`): the bar's label tape steps back by it as the specimens' tags do (design-018 R4). */
   readonly night: number;
@@ -1243,7 +1243,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       const h = builder.hand();
       return {
         open: trayOpen(world),
-        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + shapeOf(trayOpts).edge, h: DRAWER.header }, lay: layBandOf(f) },
+        drawer: f === undefined ? null : { x: f.x, y: f.y, w: f.w, p: f.p, header: { y: f.y + shapeOf(trayOpts).edge, h: DRAWER.header }, ...(f.lay !== undefined ? { lay: f.lay } : {}) },
         view: { width: vp?.w ?? 0, height: vp?.h ?? 0 },
         night: compose.theme().matLight.night,
         held: h !== undefined && !h.landing,
