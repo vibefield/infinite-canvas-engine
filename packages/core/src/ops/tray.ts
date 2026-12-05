@@ -42,12 +42,12 @@ export function trayOpen(world: World): boolean {
   return e !== undefined && world.get(e, Tray)?.open === true;
 }
 
-const write = (world: World, patch: Partial<{ open: boolean; scroll: number; stretch: number; hover: string; category: string; focus: string; only: string; hidden: string }>): void => {
+const write = (world: World, patch: Partial<{ open: boolean; scroll: number; stretch: number; hover: string; category: string; focus: string; only: string; hold: boolean; hidden: string }>): void => {
   const e = ensureTray(world);
   const cur = world.read(e, Tray);
   const next = { ...cur, ...patch };
   if (next.open !== cur.open || next.scroll !== cur.scroll || next.stretch !== cur.stretch || next.hover !== cur.hover || next.category !== cur.category || next.focus !== cur.focus
-    || next.only !== cur.only || next.hidden !== cur.hidden) world.edit(e).set(Tray, next);
+    || next.only !== cur.only || next.hold !== cur.hold || next.hidden !== cur.hidden) world.edit(e).set(Tray, next);
 };
 
 /** Open the drawer: refused (false) while an object is in hand; every gesture in flight is cancelled. */
@@ -183,17 +183,25 @@ export function trayTypesOf(raw: string | null | undefined): string[] {
  * writes is the set AS ASKED (`trayOnly` reads it, ids that hang nothing included); what hangs is the lay's record (`trayHung`) and
  * its count. Never durable: a desk remounted on one engine keeps it; a new world — a new engine, a document switch — starts with none.
  * Throws unless `types` is `null` or an array of strings.
+ *
+ * Petition I64 — `{ hold: true }`: the host HOLDS the set (a search's matches, while it searches) — it stands whatever the frame hangs of
+ * it and is never dropped: an empty list, or types the frame does not hang, shows an EMPTY face (no specimen), the category "" while it
+ * stands; `trayOnly` says it as asked (`[]` for the empty one). `null` clears it (every object, as ever); a set said again without the
+ * hold lets the hold go.
  */
-export function setTrayOnly(world: World, types: readonly string[] | null): void {
-  const only = types === null ? "" : typesFact(types, "only");
-  write(world, only === "" ? { only } : { only, category: "" });
+export function setTrayOnly(world: World, types: readonly string[] | null, opts: { readonly hold?: boolean } = {}): void {
+  const hold = types !== null && opts.hold === true;
+  // a held set is a fact even empty ("[]"); a set without the hold is none when it is empty (I54's "")
+  const only = types === null ? "" : hold ? JSON.stringify(trayTypesOf(typesFact(types, "only"))) : typesFact(types, "only");
+  write(world, only === "" ? { only, hold } : { only, hold, category: "" });
 }
 
-/** The set the drawer lays, as asked (petition I54): its types, sorted — null, none. What hangs of it is `trayHung`. */
+/** The set the drawer lays, as asked (petition I54): its types, sorted — null, none; a HELD set (I64) even empty (`[]`). What hangs of it is `trayHung`. */
 export function trayOnly(world: World): string[] | null {
   const e = world.firstOf(trayQ);
-  const list = trayTypesOf(e === undefined ? undefined : world.get(e, Tray)?.only);
-  return list.length === 0 ? null : list;
+  const t = e === undefined ? undefined : world.get(e, Tray);
+  const list = trayTypesOf(t?.only);
+  return list.length > 0 || (t?.hold === true && (t.only ?? "") !== "") ? list : null;
 }
 
 /**

@@ -354,8 +354,8 @@ const categoryOf = (t: WidgetType): string => t.tray?.category ?? "";
  */
 function offTheView(world: World, hidden: string, only: string, category: string, type: string): boolean {
   if (trayTypesOf(hidden).includes(type)) return true;
-  const set = trayTypesOf(only);
-  if (set.length > 0 && !set.includes(type)) return true;
+  // a standing set — a held one even empty (I64, "[]") — that leaves the type out
+  if (only !== "" && !trayTypesOf(only).includes(type)) return true;
   if (category === "") return false;
   const w = widgetTypeFor(world, type);
   return w === undefined || categoryOf(w) !== category;
@@ -491,18 +491,19 @@ export function createTrayLay(world: World, opts: { readonly pose: TrayPoseSlot;
       const hidden = hiddenOf(t.hidden ?? "");
       const types = hungTypes(world).filter((q) => takes(q.type) && draws(q.type) && !hidden.has(q.type));
       // THE SET (I54): of those, only its types — or none when the frame hangs none of it (dropped, written back, as the category's
-      // fallback is). It wins over THE FILTER (design-018 §6): the category asked, or all when the frame hangs none of it or a set
-      // stands — written back, so the fact says what is shown; a move of what is shown zeroes the scroll and the band (the board
-      // starts again at its top)
+      // fallback is) — unless a host HOLDS it (I64): then it stands whatever the frame hangs of it, the face empty when it hangs none.
+      // It wins over THE FILTER (design-018 §6): the category asked, or all when the frame hangs none of it or a set stands — written
+      // back, so the fact says what is shown; a move of what is shown zeroes the scroll and the band (the board starts again at its top)
       const set = setOf(t.only ?? "");
       const inSet: WidgetType[] = set.size === 0 ? [] : types.filter((q) => set.has(q.type));
-      const only = inSet.length > 0 ? (t.only ?? "") : "";
+      const held = t.hold === true && (t.only ?? "") !== "";
+      const only = held || inSet.length > 0 ? (t.only ?? "") : "";
       const asked = only !== "" ? "" : (t.category ?? "");
       const category = asked !== "" && !types.some((q) => categoryOf(q) === asked) ? "" : asked;
       const setMoved = laidTray === tray && only !== laidOnly;
       const moved = setMoved || (laidTray === tray && category !== laidCategory);
       if (category !== (t.category ?? "") || only !== (t.only ?? "") || (moved && (t.scroll !== 0 || t.stretch !== 0))) {
-        ctx.edit(tray).set(Tray, { ...t, category, only, ...(moved ? { scroll: 0, stretch: 0 } : {}) });
+        ctx.edit(tray).set(Tray, { ...t, category, only, ...(only === "" ? { hold: false } : {}), ...(moved ? { scroll: 0, stretch: 0 } : {}) });
       }
       // …and after a move of the SET (I54) a focus that still hangs is scrolled into the face again, once, from the board's top — the
       // set is what a host raises and clears around its focus (MK-D8); a category's move keeps I37's "once"

@@ -41,8 +41,8 @@ const CLIP: WidgetType = widgets.get("hold:clip") ?? defineWidget({
 });
 
 const VP = { w: 800, h: 600, dpr: 1 };
-/** The setter with the hold (the slice's own: absent at its base, where the third argument is not read). */
-const hold = (world: Parameters<typeof setTrayOnly>[0], types: readonly string[] | null): void => (setTrayOnly as unknown as (w: unknown, t: readonly string[] | null, o: { hold: boolean }) => void)(world, types, { hold: true });
+/** The set, held. */
+const hold = (world: Parameters<typeof setTrayOnly>[0], types: readonly string[] | null): void => setTrayOnly(world, types, { hold: true });
 
 function rig() {
   const ce = createCanvasEngine({ widgets: [PAD, CLIP] });
@@ -55,7 +55,7 @@ function rig() {
   const frame = (): TrayScreenFrame => ({ x: 40, y: trayOpen(ce.world) ? 348 : 588, w: 720, h: 252, p: trayOpen(ce.world) ? 1 : 0, max: 0, pitch: 40, scroll: shown(), face: 252 });
   ce.stack.trayPose.current = { frame };
   const tray = (): Entity => { const e = trayEntity(ce.world); if (e === undefined) throw new Error("no tray"); return e; };
-  const hung = (): string[] => specimensOf(ce.world, tray()).map((e) => ce.world.read(e, PrefabId).id).sort();
+  const hung = (): string[] => specimensOf(ce.world, tray()).map((e) => ce.world.read(e, PrefabId).id ?? "").sort();
   step(3);
   openTray(ce.world);
   step(2);
@@ -93,7 +93,7 @@ describe("a held set (petition I64-d)", () => {
     r.step(2);
     expect(r.hung()).toEqual(["hold:pad"]);
     const want = layTray([{ type: PAD.type, hang: PAD.tray?.hang as never, category: "paper", order: 0 }], 720, 40).placed;
-    expect(JSON.parse(r.world.read(r.tray(), TrayContent).order)).toEqual(want.map((q) => q.type));
+    expect(JSON.parse(r.world.read(r.tray(), TrayContent).order ?? "[]")).toEqual(want.map((q) => q.type));
     setTrayOnly(r.world, null);
     r.step(2);
     expect(r.hung()).toEqual(["hold:clip", "hold:pad"]);
