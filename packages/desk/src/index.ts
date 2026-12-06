@@ -15,6 +15,9 @@ export * from "./ground";
 // A HOST'S PASS (petition I63): a host's own drawing inside the desk's frame, over the objects and under the marks — what a host's
 // program is, what each target of a frame hands it, and the door a desk layer's handle hands back (`DeskLayerHandle.hostPass`)
 export type { HostFrame, HostPass, HostPassDoor, HostPassProgram, HostPassState } from "./host-pass";
+// …and a host's OVER PASS (petition I65): drawn last, over the whole presented frame, handed the frame beneath it as a texture — on a
+// door of the same shape (`DeskLayerHandle.overPass`)
+export type { OverFrame, OverPass, OverPassProgram } from "./over-pass";
 // …and the marks' own geometry a host draws beside them: an object's frame under a camera, and how far a selection's pencil stands
 export { frameOnScreen, selectionGeometry } from "./marks/layout";
 // THE KEPT COPY (petition I63-d): the desk's own picture kept while only a host's pass moves — what `encodeKeptFrame` draws from

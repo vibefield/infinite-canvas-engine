@@ -19,7 +19,9 @@
 // Over the slots, under the desk's chrome: the HOSTS' PASSES (petition I63, host-pass.ts) — a host's own drawing inside the
 // frame, the underlays' twin above the objects — then the marks and the drawer. While only a host's pass moves, a frame lays the
 // KEPT COPY of the desk's own picture instead of drawing it again (petition I63-d, kept.ts — `renderKept`), then the hosts and the
-// marks over it.
+// marks over it. And over the whole presented frame, last: a host's OVER PASSES (petition I65, over-pass.ts) — the frame drawn into a
+// texture of its own (`over/beneath`) and laid on the swap chain with the over passes over it, each handed that texture to read;
+// while only they move, a frame lays the same texture again (`renderOver`).
 //
 // A frame is a TREE of slots (PORTAL.md §2.2). The root slot is the desk the
 // camera is on; a mini mat whose face passes the gate carries a NESTED slot —
@@ -56,7 +58,8 @@ import { beginPass, Target } from "./engine/target";
 import { HoldPass } from "./hold/focus";
 import { KeptCopy } from "./kept";
 import type { HoldShaders } from "./hold/shaders";
-import type { HostFrame, HostPass, HostPassProgram } from "./host-pass";
+import type { HostFrame, HostPass } from "./host-pass";
+import type { OverFrame, OverPass } from "./over-pass";
 import { type KindExtra, type KindPass, type KindProgram, type RenderTarget, type SlotContext, STRATA, type StratumName } from "./kind";
 import type { MatPass } from "./kit/view";
 import { boxOf, type View } from "./lattice/lod";
@@ -168,7 +171,8 @@ export interface RenderBoundary {
    * A HOST'S PASS named `name` (petition I63) threw `err` in `call` — `prepare`, `draw`, `copyStamp`; this frame, or a capture's — or
    * raised a GPU error there (`err` says so, told when the device answers, after the frame): the host strikes the host's pass, never a
    * kind. While `scopes` is not `"off"`, each host's `prepare` and `draw` run inside a `validation` scope of their own — a kind's own
-   * scope, so a host's GPU error is always its own (never a slot's, shared and unattributed).
+   * scope, so a host's GPU error is always its own (never a slot's, shared and unattributed). A host's OVER PASS (petition I65) is
+   * reported here too, the same way: a host's passes, under and over, share one namespace on a desk.
    */
   host(name: string, call: string, err: unknown): void;
 }
@@ -290,6 +294,13 @@ export interface GroundStats extends GridStats {
    * way the counts above are those of the picture the copy holds. Absent: a whole frame.
    */
   readonly kept?: "made" | "used";
+  /**
+   * The OVER PASSES this frame (petition I65): `beneath` — `made`: the frame was drawn into the texture under them (whole, from the kept
+   * copy, or held); `used`: only they moved, and the texture of an earlier frame was laid again (`renderOver`) — and how many of them
+   * `drawn` (0 in the frame in which the last of them first answers 0: the texture laid alone). Absent: no over pass asked — the
+   * frame is today's.
+   */
+  readonly over?: { readonly beneath: "made" | "used"; readonly drawn: number };
 }
 
 /** One registered kind as a slot holds it: the registry's name and stratum, and the slot's own pass (and whether it lays a composite — `KindProgram.composite`). */
@@ -458,13 +469,14 @@ export async function createKindPasses(device: GPUDevice, format: GPUTextureForm
 }
 
 /**
- * A HOST'S PASS, MADE (petition I63 — `HostPassProgram.create` on the desk's device, the frame's format and the root's mat), in an error
- * scope of its own as a kind's is (`createKindPasses`): pushed before its `create` is called and popped as it returns, so it holds what
- * the host does before its first await (its modules, its layouts — where a compile error is raised). No window is held across the
- * awaits: a host's pass is made while the desk draws, and a frame's own errors are never a host's. A create that throws or rejects, or
- * whose scope caught an error, is REFUSED — its reason, said as a kind's is, and a pass it made let go; else its pass.
+ * A HOST'S PASS, MADE (petition I63 — `HostPassProgram.create` on the desk's device, the frame's format and the root's mat; and a host's
+ * over pass the same way, `OverPassProgram`, petition I65), in an error scope of its own as a kind's is (`createKindPasses`): pushed
+ * before its `create` is called and popped as it returns, so it holds what the host does before its first await (its modules, its
+ * layouts — where a compile error is raised). No window is held across the awaits: a host's pass is made while the desk draws, and a
+ * frame's own errors are never a host's. A create that throws or rejects, or whose scope caught an error, is REFUSED — its reason, said
+ * as a kind's is, and a pass it made let go; else its pass.
  */
-export async function createHostPass(device: GPUDevice, format: GPUTextureFormat, mat: MatPass, program: HostPassProgram): Promise<{ readonly pass: HostPass } | { readonly refused: string }> {
+export async function createHostPass<P extends { dispose(): void }>(device: GPUDevice, format: GPUTextureFormat, mat: MatPass, program: { readonly name: string; create(device: GPUDevice, format: GPUTextureFormat, mat: MatPass): Promise<P> }): Promise<{ readonly pass: P } | { readonly refused: string }> {
   pushScopes(device);
   const created = settle(() => program.create(device, format, mat));
   const own = popScopes(device);
@@ -976,16 +988,25 @@ export interface FramePasses {
   readonly hosts: readonly { readonly name: string; readonly pass: HostPass }[];
 }
 
-/** A frame's hosts that will draw into one target, and the names of those this frame draws nothing more of (their call threw). */
-interface HostRun {
-  readonly drawn: readonly { readonly name: string; readonly pass: HostPass }[];
+/**
+ * One of a host's passes as a frame asks it — a host's pass (petition I63, told a `HostFrame`) or an over pass (petition I65, told an
+ * `OverFrame`): its name (what its faults are said under) and the two calls the frame makes of it.
+ */
+interface RunEntry<F> {
+  readonly name: string;
+  readonly pass: { prepare(encoder: GPUCommandEncoder, frame: F): number; draw(pass: GPURenderPassEncoder): void };
+}
+
+/** A frame's host passes that will draw into one target, and the names of those this frame draws nothing more of (their call threw). */
+interface HostRun<E> {
+  readonly drawn: readonly E[];
   readonly skip: Set<string>;
 }
 
 /** The frames a host is told nothing of: no host inputs (the oracle's, a still's). */
 const NO_FRAME = (): undefined => undefined;
 /** A frame with no host (the desk's at rest with none, the oracle's): nothing drawn, nothing allocated. */
-const NO_HOSTS: HostRun = { drawn: [], skip: new Set() };
+const NO_HOSTS: HostRun<never> = { drawn: [], skip: new Set() };
 
 /**
  * What one target of one frame hands the hosts (petition I63, `HostFrame`): its target and view (THIS target's camera, box and dpr),
@@ -1020,15 +1041,17 @@ function closeHostScope(b: RenderBoundary, name: string, call: string): void {
  * as a kind's run is (M24 LT3, `RenderBoundary`) — a throw is handed to the boundary's `host`, what the host left open in the encoder is
  * closed (encoder-guard.ts; inside its scope: an error the closing raises is its own), and the frame draws nothing more of it (`skip`,
  * the frame's: a held frame's next targets skip it too) — and inside a GPU `validation` scope of its own while the boundary's scopes are
- * on. With no boundary a throw leaves the frame, as the desk's own passes' do. A host that prepares 0 is not asked to draw.
+ * on. With no boundary a throw leaves the frame, as the desk's own passes' do. A host that prepares 0 is not asked to draw. The over
+ * passes (petition I65) are asked through here too, each told the frame's `OverFrame`: the scope holds the whole call, the passes it
+ * records of its own included.
  */
-function prepareHosts(encoder: GPUCommandEncoder, hosts: FramePasses["hosts"], frame: () => HostFrame, boundary: RenderBoundary | undefined, skipped?: Set<string>): HostRun {
+function prepareHosts<F, E extends RunEntry<F>>(encoder: GPUCommandEncoder, hosts: readonly E[], frame: () => F, boundary: RenderBoundary | undefined, skipped?: Set<string>): HostRun<E> {
   if (hosts.length === 0) return NO_HOSTS;
   const skip = skipped ?? new Set<string>();
   const f = frame();
   const guard = boundary !== undefined ? guardEncoder(encoder) : undefined;
   const scoped = boundary !== undefined && hostScoped(boundary);
-  const drawn: { readonly name: string; readonly pass: HostPass }[] = [];
+  const drawn: E[] = [];
   for (const h of hosts) {
     if (skip.has(h.name)) continue;
     if (boundary === undefined) { if (h.pass.prepare(encoder, f) > 0) drawn.push(h); continue; }
@@ -1052,7 +1075,7 @@ function prepareHosts(encoder: GPUCommandEncoder, hosts: FramePasses["hosts"], f
  * into the pass is validated at the frame's finish, as a kind's run is); the scissor and the viewport set to the whole attachment again
  * after each (a host may narrow either).
  */
-function drawHosts(pass: GPURenderPassEncoder, encoder: GPUCommandEncoder, size: { readonly w: number; readonly h: number }, run: HostRun, boundary: RenderBoundary | undefined): void {
+function drawHosts(pass: GPURenderPassEncoder, encoder: GPUCommandEncoder, size: { readonly w: number; readonly h: number }, run: HostRun<RunEntry<never>>, boundary: RenderBoundary | undefined): void {
   if (run.drawn.length === 0) return;
   const guard = boundary !== undefined ? guardEncoder(encoder) : undefined;
   const scoped = boundary !== undefined && hostScoped(boundary);
@@ -1088,6 +1111,42 @@ function hostsStamp(hosts: FramePasses["hosts"], boundary: RenderBoundary | unde
     catch (err) { boundary.host(h.name, "copyStamp", err); skip.add(h.name); }
   }
   return stamp;
+}
+
+/**
+ * A HOST'S OVER PASS as the ground draws it (petition I65 — `Ground.overs`): its program's name (what its faults are said under, the
+ * boundary's `host`), its pass, and whether it RESTS — it answered 0 when last asked: the desk's own frames ask it no more, and draw no
+ * texture for it, until its host stirs it (`rests = false`: its door's `wake`, its `due` come). The ground sets it after each ask; the
+ * host clears it.
+ */
+export interface OverSeat {
+  readonly name: string;
+  readonly pass: OverPass;
+  rests: boolean;
+}
+
+/** What a presented frame hands its over passes (petition I65, `OverFrame`): its clock, view, size, light and theme, and the texture beneath. */
+function overFrame(inputs: GroundFrameInputs, size: { readonly w: number; readonly h: number }, beneath: GPUTextureView): OverFrame {
+  return { now: inputs.host?.now ?? 0, view: inputs.view, size, light: inputs.theme.matLight, theme: inputs.theme, beneath };
+}
+
+/**
+ * THE OVER PASSES over the frame beneath (petition I65), recorded into the frame's encoder after its last pass was drawn into `beneath`
+ * (or, only they moving, with nothing before them): each over pass that does not rest is asked `prepare` with the frame's `OverFrame`,
+ * inside the kind boundary and a validation scope of its own (`prepareHosts`) — one that answers 0 rests from now on — then ONE pass
+ * `over` into `into` (the swap chain): the texture laid whole (`KeptCopy.lay`, every texel as stored), and each over pass that drew asked
+ * to `draw` over it, in registration order (`drawHosts`). Every over pass reads the same `beneath` — the frame with none in it, never a
+ * chain. Returns how many drew. The caller submits.
+ */
+function encodeOvers(encoder: GPUCommandEncoder, overs: readonly OverSeat[], frame: OverFrame, beneath: KeptCopy, into: HeldInto, boundary: RenderBoundary | undefined): number {
+  const asked = overs.filter((o) => !o.rests);
+  const run = prepareHosts(encoder, asked, () => frame, boundary);
+  for (const o of asked) if (!run.skip.has(o.name)) o.rests = !run.drawn.includes(o);   // (one that threw is asked again: its strikes come)
+  const pass = beginPass(encoder, into.view(), [0, 0, 0, 1], "over");
+  beneath.lay(pass);
+  drawHosts(pass, encoder, frame.size, run, boundary);
+  pass.end();
+  return run.drawn.filter((o) => !run.skip.has(o.name)).length;
 }
 
 /** What `encodeFrame` recorded: the frame's stats (`Ground.render`'s answer), the prepared tree, and the marks it laid (0: none). */
@@ -1217,6 +1276,21 @@ export class Ground {
   private readonly keptCopy: KeptCopy;
   private lastWhole: GroundFrameInputs | null = null;
   private lastWholeStats: GroundStats | null = null;
+  /**
+   * A HOST'S OVER PASSES on this ground (petition I65 — `OverSeat`), in registration order, drawn over the whole presented frame from the
+   * next frame on: the host that made them (the layer's `overPass` doors) seats and unseats them between frames, stirs one that rests,
+   * and disposes them — the ground draws them, owns none, and writes only whether each rests.
+   */
+  readonly overs: OverSeat[] = [];
+  /**
+   * THE FRAME BENEATH THE OVER PASSES (petition I65, kept.ts — `over/beneath`): each presented frame drawn into it while an over pass is
+   * asked, then laid on the swap chain under them; `stale` while it does not hold the frame on screen (a frame drawn without it, a
+   * capture, a quarantine, made or let go). With the inputs and stats of the last frame presented — whole, from the kept copy, or held:
+   * what a frame in which only the over passes moved must hold (`renderOver`), and what it reports.
+   */
+  private readonly beneath: KeptCopy;
+  private lastPresented: GroundFrameInputs | null = null;
+  private lastPresentedStats: GroundStats | null = null;
   /** How many desk copies the hand has made so far (D4b) — a rig's witness that the blurred desk is made once per settled state. */
   heldCopies(): number { return this.heldCache.copies; }
   /** The drops last said, by kind (D7). */
@@ -1228,6 +1302,7 @@ export class Ground {
     this.device = device; this.surface = surface; this.mat = root.mat; this.root = root; this.marks = marks; this.hold = hold; this.tray = tray;
     this.pool = new SlotPool(root);
     this.keptCopy = new KeptCopy(device, surface.format);
+    this.beneath = new KeptCopy(device, surface.format, "over/beneath");
     this.traySlots = tray === null ? null : new TraySlots(device, surface.format, root, programs);
     for (const f of root.faults ?? []) this.missing.add(f.kind);
   }
@@ -1288,8 +1363,10 @@ export class Ground {
     for (const p of gone) letGo(name, p);
     // the desk copy behind a hand drew the kind's own pixels: the next held frame makes it again (a stamp no frame carries)
     if (this.heldCache.stamp !== null) this.heldCache.stamp = "";
-    // …and so did the kept copy (petition I63-d): the next frame from it draws the desk again
+    // …and so did the kept copy (petition I63-d): the next frame from it draws the desk again — and the frame beneath the over passes
+    // (petition I65) is in doubt with it
     this.keptCopy.stale = true;
+    this.beneath.stale = true;
   }
 
   /** Size the canvas to its CSS box; returns the CSS size and dpr the frame should use. (A host may size the canvas itself instead.) */
@@ -1298,16 +1375,24 @@ export class Ground {
   /**
    * Render one frame now, WHOLE: built by the caller, prepared and drawn. Synchronous submit; the caller owns the cadence. The kept
    * copy (petition I63-d) no longer holds this frame's picture — the next frame from it draws the desk again — and at a canvas size
-   * that is not the copy's, the copy is let go at once.
+   * that is not the copy's, the copy is let go at once. With an over pass to ask (petition I65) the frame's last pass — the presented
+   * one, a held frame's too — goes into the texture beneath them, and they are drawn over it on the swap chain, in the same submit.
    */
   render(inputs: GroundFrameInputs): GroundStats {
     this.keptCopy.stale = true;
     const size = this.surface.size();
     if (this.keptCopy.bytes() > 0 && !this.keptCopy.fits(size)) this.keptCopy.release();
+    const under = this.under(size);
+    const now = inputs.host?.now ?? 0;
     // the hand (D4b): at a carry above 0 the frame is the desk out of focus with the held object over it; at 0 it is the rest frame
     const held = inputs.held;
     this.lastWhole = null;
-    if (held !== undefined && held.e > 0 && this.hold !== null) return this.said(renderHeldFrame(this.device, this.hold, this.root, this.pool, this.grid, this.surface, inputs, held, this.heldCache, "hold", this.hosts));
+    if (held !== undefined && held.e > 0 && this.hold !== null) {
+      let over: GroundStats["over"];
+      const last = under === null ? undefined : (encoder: GPUCommandEncoder): void => { over = this.overOn(encoder, inputs, size, under.view, "made", now); };
+      const stats = renderHeldFrame(this.device, this.hold, this.root, this.pool, this.grid, under?.into ?? this.surface, inputs, held, this.heldCache, "hold", this.hosts, undefined, last);
+      return this.presented(inputs, stats, over);
+    }
     // the hold is over: the passes give the desk copy's own state back, once — the next pick-up makes its copy afresh (D7)
     if (this.heldCache.stamp !== null) {
       this.heldCache.stamp = null;
@@ -1318,11 +1403,12 @@ export class Ground {
       }
     }
     const encoder = this.device.createCommandEncoder({ label: "ground" });
-    const { stats } = encodeFrame(encoder, this, inputs, this.surface);
+    const { stats } = encodeFrame(encoder, this, inputs, under?.into ?? this.surface);
+    const over = under === null ? undefined : this.overOn(encoder, inputs, size, under.view, "made", now);
     this.device.queue.submit([encoder.finish()]);
     this.lastWhole = inputs;
     this.lastWholeStats = stats;
-    return this.said(stats);
+    return this.presented(inputs, stats, over);
   }
 
   /**
@@ -1336,14 +1422,88 @@ export class Ground {
   renderKept(inputs: GroundFrameInputs, now: number): GroundStats | undefined {
     const last = this.lastWhole;
     if (last === null || !keepable(inputs) || !samePicture(inputs, last)) return undefined;
+    const size = this.surface.size();
+    const under = this.under(size);
     const encoder = this.device.createCommandEncoder({ label: "ground" });
-    const r = encodeKeptFrame(encoder, this, inputs, this.surface, this.keptCopy);
+    const r = encodeKeptFrame(encoder, this, inputs, under?.into ?? this.surface, this.keptCopy);
+    // the over passes (petition I65): the kept copy's frame drawn into the texture beneath them, they over it
+    const over = under === null ? undefined : this.overOn(encoder, inputs, size, under.view, "made", now);
     this.device.queue.submit([encoder.finish()]);
     this.keptCopy.usedAt = now;
     if (r.stats !== null) this.lastWholeStats = r.stats;
     const stats = this.lastWholeStats ?? r.stats;
-    return stats === null ? undefined : this.said({ ...stats, kept: r.made ? "made" : "used" });
+    if (stats === null) return undefined;
+    this.lastPresented = inputs;
+    this.lastPresentedStats = stats;
+    const kept: GroundStats = { ...stats, kept: r.made ? "made" : "used" };
+    return this.said(over === undefined ? kept : { ...kept, over });
   }
+
+  /**
+   * A FRAME IN WHICH ONLY THE OVER PASSES MOVED (petition I65): `inputs` the last presented frame's picture (every field but `host` the
+   * same object — `samePicture`) with a newer clock for them. The texture beneath them, as that frame left it, is laid on the swap
+   * chain again and the over passes drawn over it — no build, no kind's, host's or marks' prepare, no pass of the desk's: one `over`
+   * pass, one submit. `now` — the host's clock — marks it used when one drew. Undefined, nothing recorded, when the texture may not hold
+   * the frame beneath: none drawn since, a frame drawn without it since (no over pass asked), a capture or a quarantine since, a canvas
+   * of another size, another picture, or no over pass to ask — the caller draws the frame beneath again (`renderKept`, else `render`).
+   */
+  renderOver(inputs: GroundFrameInputs, now: number): GroundStats | undefined {
+    const last = this.lastPresented;
+    const stats = this.lastPresentedStats;
+    const size = this.surface.size();
+    if (last === null || stats === null || this.beneath.stale || !this.beneath.fits(size) || !this.asking() || !samePicture(inputs, last)) return undefined;
+    const encoder = this.device.createCommandEncoder({ label: "ground" });
+    const over = this.overOn(encoder, inputs, size, this.beneath.view(), "used", now);
+    this.device.queue.submit([encoder.finish()]);
+    this.lastPresented = inputs;
+    return this.said({ ...stats, over });
+  }
+
+  /** An over pass to ask (petition I65): one standing that does not rest. */
+  private asking(): boolean {
+    for (const o of this.overs) if (!o.rests) return true;
+    return false;
+  }
+
+  /**
+   * Where a presented frame's last pass goes (petition I65): with an over pass to ask, the texture beneath them — the one held, or made
+   * at the canvas's size — and its view; else null, the swap chain, today's frame (and the texture, holding no longer what is on screen,
+   * is stale). A texture not of the canvas's size is let go at once.
+   */
+  private under(size: { readonly w: number; readonly h: number }): { readonly into: HeldInto; readonly view: GPUTextureView } | null {
+    if (this.beneath.bytes() > 0 && !this.beneath.fits(size)) this.beneath.release();
+    if (!this.asking()) { this.beneath.stale = true; return null; }
+    const view = this.beneath.fits(size) ? this.beneath.view() : this.beneath.make(size);
+    return { into: { view: () => view, size: () => size }, view };
+  }
+
+  /**
+   * The over passes over the frame beneath (petition I65 — `encodeOvers` into the frame's encoder, laid on the swap chain): `made` —
+   * this frame drew into the texture, which now holds the frame on screen; `used` — laid again. Used at `now` when one drew (its let-go).
+   */
+  private overOn(encoder: GPUCommandEncoder, inputs: GroundFrameInputs, size: { readonly w: number; readonly h: number }, view: GPUTextureView, beneath: "made" | "used", now: number): NonNullable<GroundStats["over"]> {
+    const drawn = encodeOvers(encoder, this.overs, overFrame(inputs, size, view), this.beneath, this.surface, this.root.boundary);
+    if (beneath === "made") { this.beneath.stale = false; this.beneath.made += 1; }
+    if (drawn > 0) this.beneath.usedAt = now;
+    return { beneath, drawn };
+  }
+
+  /** A frame presented (petition I65): its inputs and stats kept — the picture the texture beneath holds — and said, with the over passes' word. */
+  private presented(inputs: GroundFrameInputs, stats: GroundStats, over: GroundStats["over"]): GroundStats {
+    this.lastPresented = inputs;
+    this.lastPresentedStats = stats;
+    return this.said(over === undefined ? stats : { ...stats, over });
+  }
+
+  /** The texture beneath the over passes let go once none has drawn for `ms` (the host's clock; LAYER_IDLE_MS), and at once when none stands (petition I65). */
+  idleOver(now: number, ms?: number): void {
+    if (this.overs.length === 0) this.beneath.release();
+    else this.beneath.idle(now, ms);
+  }
+  /** When `idleOver` next lets the texture go (a time the host registers); ∞ with none held. */
+  overIdleAt(ms?: number): number { return this.beneath.idleAt(ms); }
+  /** The texture beneath the over passes now: how many frames were drawn into it, and its bytes (0 with none held). */
+  over(): { readonly made: number; readonly bytes: number } { return { made: this.beneath.made, bytes: this.beneath.bytes() }; }
 
   /** The kept copy let go once unused for `ms` (the host's clock — `renderKept`'s `now`; LAYER_IDLE_MS, the canvas-sized targets' own). */
   idleKept(now: number, ms?: number): void { this.keptCopy.idle(now, ms); }
@@ -1359,8 +1519,10 @@ export class Ground {
    * when the device is lost mid-copy, or the rect lies off the view.
    */
   capture(inputs: GroundFrameInputs, opts: CaptureOptions = {}): Promise<CaptureBytes | undefined> {
-    // its encoding prepares the root again (its view block, the marks' buffers): the next frame from the kept copy makes it again
+    // its encoding prepares the root again (its view block, the marks' buffers): the next frame from the kept copy makes it again — and
+    // the frame beneath the over passes is in doubt (petition I65): the next frame of theirs draws it again. A capture draws none of them
     this.keptCopy.stale = true;
+    this.beneath.stale = true;
     return captureFrame(this.device, this, this.surface.format, inputs, this.heldCache, opts);
   }
 
@@ -1376,7 +1538,7 @@ export class Ground {
   }
 
   /** The pool's slots, then the root's kinds in reverse registration order (a missing kind's face among them), its missing face, then the mat. */
-  dispose(): void { this.keptCopy.release(); this.pool.dispose(); this.traySlots?.dispose(); this.root.card?.dispose(); for (const k of [...this.root.kinds.values()].reverse()) k.pass.dispose(); this.root.missing?.dispose(); this.marks?.dispose(); this.hold?.dispose(); this.tray?.dispose(); this.mat.dispose(); }
+  dispose(): void { this.keptCopy.release(); this.beneath.release(); this.pool.dispose(); this.traySlots?.dispose(); this.root.card?.dispose(); for (const k of [...this.root.kinds.values()].reverse()) k.pass.dispose(); this.root.missing?.dispose(); this.marks?.dispose(); this.hold?.dispose(); this.tray?.dispose(); this.mat.dispose(); }
 
   /** Make the passes the tray's composite specimens need (K5a — `TraySlots.warm`); `onReady` asks for the frame that shows them. */
   warmTray(wanted: readonly (readonly [string, string])[], onReady: () => void): void { this.traySlots?.warm(wanted, onReady); }
@@ -1414,9 +1576,11 @@ export interface HeldInto { view(): GPUTextureView; size(): { readonly w: number
  * each host's `copyStamp` — into the hand's target after the object, and into the frame after the composite (`capture`'s target, with
  * its word on the marks, when a capture asked); each target's own view, size and light, and no marks.
  * Returns the desk copy's stats (the frame's objects behind the hand). `label` names the encoders (`hold`; a capture's
- * `capture` — the pass instrument closes a profiler frame at the `hold` encoder's submit, and a capture is not a frame).
+ * `capture` — the pass instrument closes a profiler frame at the `hold` encoder's submit, and a capture is not a frame). `last` —
+ * what the caller records into the frame's encoder after its pass, before its one submit: a host's over passes over the presented
+ * frame, whose pass then went into the texture beneath them (petition I65 — `Ground.render`; a capture hands none).
  */
-export function renderHeldFrame(device: GPUDevice, hold: HoldPass, root: SlotSet, pool: SlotPool, grid: GridConfig, into: HeldInto, inputs: GroundFrameInputs, held: HeldFrameInputs, cache: HeldCache, label = "hold", hosts: FramePasses["hosts"] = NO_HOSTS.drawn, capture?: { readonly marks: boolean }): GroundStats {
+export function renderHeldFrame(device: GPUDevice, hold: HoldPass, root: SlotSet, pool: SlotPool, grid: GridConfig, into: HeldInto, inputs: GroundFrameInputs, held: HeldFrameInputs, cache: HeldCache, label = "hold", hosts: FramePasses["hosts"] = NO_HOSTS.drawn, capture?: { readonly marks: boolean }, last?: (encoder: GPUCommandEncoder) => void): GroundStats {
   const size = into.size();
   const dpr = inputs.view.dpr;
   const bg = inputs.theme.canvasBg;
@@ -1457,6 +1621,7 @@ export function renderHeldFrame(device: GPUDevice, hold: HoldPass, root: SlotSet
   hold.composite(pass, { e: held.e, dim: held.dim, saturate: held.filter.saturate, brightness: held.filter.brightness });
   drawHosts(pass, encoder, size, frameRun, boundary);
   pass.end();
+  last?.(encoder);
   device.queue.submit([encoder.finish()]);
   return cache.stats ?? { k0: 0, fade: 0, wind: false, kinds: hand.kinds, outgoing: null, portals: 0 };
 }

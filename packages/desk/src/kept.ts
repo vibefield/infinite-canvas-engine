@@ -8,6 +8,10 @@
 // let go once unused for `LAYER_IDLE_MS` — the canvas-sized targets' own law (kit/layer.ts) — at a size change, and with its ground.
 // Its label is `kept/desk`, so the memory ledger counts it under `kept` (gpu-memory.ts). Whether the picture it holds is still the
 // desk's is the ground's to say (`Ground.renderKept`, ground.ts): this module keeps the texels, nothing of the frame.
+//
+// THE FRAME BENEATH THE OVER PASSES (petition I65, 2026-12-06) is the same thing kept for another reason: the whole presented frame
+// drawn into a texture of the canvas's size and format, laid on the swap chain the same way, its texels read by a host's over passes
+// (over-pass.ts) — a copy of its own, labelled `over/beneath` (the ledger's `over` row).
 
 import { formatBlock } from "./gpu-memory";
 import { LAYER_IDLE_MS } from "./kit/layer";
@@ -46,6 +50,8 @@ function layPipe(device: GPUDevice, format: GPUTextureFormat): GPURenderPipeline
 export class KeptCopy {
   readonly device: GPUDevice;
   readonly format: GPUTextureFormat;
+  /** Its texture's label: the memory ledger's row is its prefix (`kept/desk`; the frame beneath the over passes' `over/beneath`). */
+  readonly label: string;
   stale = true;
   usedAt = Number.NEGATIVE_INFINITY;
   /** Copies drawn so far — a making frame each (a witness: one per settled picture under a moving host). */
@@ -56,7 +62,7 @@ export class KeptCopy {
   private w = 0;
   private h = 0;
 
-  constructor(device: GPUDevice, format: GPUTextureFormat) { this.device = device; this.format = format; }
+  constructor(device: GPUDevice, format: GPUTextureFormat, label = "kept/desk") { this.device = device; this.format = format; this.label = label; }
 
   /** Holds a texture of `size` (device px). */
   fits(size: { readonly w: number; readonly h: number }): boolean { return this.texture !== null && this.w === size.w && this.h === size.h; }
@@ -65,7 +71,7 @@ export class KeptCopy {
   make(size: { readonly w: number; readonly h: number }): GPUTextureView {
     this.release();
     const pipe = layPipe(this.device, this.format);
-    const texture = this.device.createTexture({ label: "kept/desk", size: [size.w, size.h], format: this.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    const texture = this.device.createTexture({ label: this.label, size: [size.w, size.h], format: this.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     this.texture = texture;
     this.target = texture.createView();
     this.group = this.device.createBindGroup({ label: "kept/lay", layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: texture.createView() }] });

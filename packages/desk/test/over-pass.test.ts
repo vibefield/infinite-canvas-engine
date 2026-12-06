@@ -251,6 +251,7 @@ describe("a host's over pass in the ground (petition I65)", () => {
 
   it("THE REST FRAME: the frame's last pass into the texture, then ONE `over` pass into the swap chain — the texture laid (one triangle), the over pass over it; one submit; its frame told", async () => {
     const g = await groundOf();
+    g.ground.render(rest);   // (a ground's first frame runs the mat's wind once: the rows below read a frame after it)
     const o = overOf(g.ground);
     o.overs.push({ name: "top", pass: g.top.pass, rests: false });
     const f = g.frame(() => g.ground.render(rest));
@@ -280,6 +281,7 @@ describe("a host's over pass in the ground (petition I65)", () => {
 
   it("…its prepare's own pass: recorded after the frame's pass and before the `over` pass, its frame's `beneath` the texture drawn into", async () => {
     const g = await groundOf();
+    g.ground.render(rest);   // (a ground's first frame runs the mat's wind once: the rows below read a frame after it)
     overOf(g.ground).overs.push({ name: "top", pass: g.top.pass, rests: false });
     g.top.own = true;
     const f = g.frame(() => g.ground.render(rest));
@@ -292,6 +294,7 @@ describe("a host's over pass in the ground (petition I65)", () => {
 
   it("…several over passes: each asked, in registration order, every one handed the SAME `beneath` — no chain — and drawn in that order over the one lay", async () => {
     const g = await groundOf();
+    g.ground.render(rest);   // (a ground's first frame runs the mat's wind once: the rows below read a frame after it)
     const second = overProbe("second", () => g.fake.device);
     overOf(g.ground).overs.push({ name: "top", pass: g.top.pass, rests: false }, { name: "second", pass: second.pass, rests: false });
     const f = g.frame(() => g.ground.render(rest));
@@ -470,6 +473,7 @@ describe("a host's over pass in the ground (petition I65)", () => {
 
   it("THE WATCH: a throw in `prepare` (its own pass left open), in `draw`, a GPU error raised in its own pass — each the boundary's `host`, under its name; the frame goes on, the texture laid, one submit, nothing left open", async () => {
     const g = await groundOf();
+    g.ground.render(rest);   // (a ground's first frame runs the mat's wind once: the rows below read a frame after it)
     const o = overOf(g.ground);
     o.overs.push({ name: "top", pass: g.top.pass, rests: false });
     g.top.throws = "prepare";
