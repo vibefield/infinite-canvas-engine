@@ -13,6 +13,11 @@
 // prepared and drawn whole. A host's pass due, or its door's word (`wake("host")`), dirties only what is drawn over the desk: while
 // nothing of the desk moved since its last whole frame (and the wind's clocks, the gobo and the tilt read the same), the frame is the
 // ground's KEPT COPY of the desk's own picture with the hosts and the marks over it (`Ground.renderKept`) — no build, no kind asked.
+// AND A THIRD (petition I65, 2026-12-06): a host's OVER pass due, or its door's word (`wake("over")`), dirties only what is drawn over
+// the whole frame: while nothing beneath it moved — neither level above — the frame lays the ground's texture of the last presented
+// frame again with the over passes over it (`Ground.renderOver`): no build, no kind's, host's or marks' prepare. Each level the ground
+// cannot draw falls to the one above it — the over passes' to the kept copy's, the kept copy's to the whole frame — and every frame
+// drawn at a level above asks the over passes too.
 //
 // The reflector reads the world's Camera, Viewport, FrameInfo and the local mouse pointer's screen
 // point; it writes nothing to the ECS and reads no layout — the viewport is the resource the facade's
@@ -110,8 +115,8 @@ export interface DeskReflectorOptions {
   readonly now?: () => number;
 }
 
-/** What woke a frame, counted since the mount — the builder's reasons and the reflector's own (`host`: a host's pass, petition I63). */
-export type DeskWakes = Readonly<Record<DeskWakeReason | "camera" | "viewport" | "nav" | "theme" | "grid" | "pin" | "ambient" | "live" | "ink" | "tray" | "host", number>>;
+/** What woke a frame, counted since the mount — the builder's reasons and the reflector's own (`host`: a host's pass, petition I63; `over`: an over pass, I65). */
+export type DeskWakes = Readonly<Record<DeskWakeReason | "camera" | "viewport" | "nav" | "theme" | "grid" | "pin" | "ambient" | "live" | "ink" | "tray" | "host" | "over", number>>;
 
 export interface DeskReflectorStats extends DeskBuilderStats {
   /** Whole-frame renders so far — the churn instrument (0 on an idle desk). */
@@ -124,6 +129,11 @@ export interface DeskReflectorStats extends DeskBuilderStats {
    * frame each — one per settled picture under a moving host), and its `bytes` now (0 while none is held).
    */
   readonly kept: { readonly frames: number; readonly made: number; readonly bytes: number };
+  /**
+   * THE OVER PASSES (petition I65): `frames` in which only they moved (the texture beneath laid again — no build), the frames `made`
+   * into the texture beneath them (each frame of the levels above while one is asked), and its `bytes` now (0 while none is held).
+   */
+  readonly over: { readonly frames: number; readonly made: number; readonly bytes: number };
 }
 
 export interface DeskReflector {
@@ -137,9 +147,9 @@ export interface DeskReflector {
   configureGrid(grid: GridConfig): void;
   /**
    * Wake a frame for a reason the world does not carry (a pin, an asset, the writing's flux — D2c's `ink`; a host's word to the tray, I54;
-   * a host's pass due, or its door's word — `host`, petition I63).
+   * a host's pass due, or its door's word — `host`, petition I63; a host's over pass due, or its door's word — `over`, petition I65).
    */
-  wake(reason: "pin" | "ambient" | "ink" | "tray" | "host"): void;
+  wake(reason: "pin" | "ambient" | "ink" | "tray" | "host" | "over"): void;
   /**
    * A harness's pins on the build (D2b): live insides on or off (the oracle's `portals: false`), a pinned root
    * dressing (`lodZoom`), every spring and ghost held where it is (`freeze` — a still of a moving frame), the
@@ -159,6 +169,8 @@ export interface DeskReflector {
   redraws(): number;
   /** Frames drawn from the kept copy so far (petition I63-d): a host's alone, no build. */
   kept(): number;
+  /** Frames in which only the over passes moved so far (petition I65): the texture beneath laid again, no build. */
+  above(): number;
   stats(): DeskReflectorStats;
   wakes(): DeskWakes;
   /** The inputs of the last render, as handed to `Ground.render`. */
@@ -212,9 +224,12 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
   let dirty = true;
   /** Only a host's pass is owed a frame (petition I63-d — `wake("host")`): the desk's own picture stands. */
   let over = false;
+  /** Only an over pass is owed a frame (petition I65 — `wake("over")`): the whole frame beneath it stands. */
+  let above = false;
   let disposed = false;
   let redraws = 0;
   let keptFrames = 0;
+  let aboveFrames = 0;
   let lastInputs: GroundFrameInputs | null = null;
   let lastFrame: GroundStats | null = null;
   let builtTick = -1;
@@ -241,7 +256,7 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
   let themeGen = 0;
   let gridGen = 0;
   let pinGen = 0;
-  const wakes: Record<keyof DeskWakes, number> = { world: 0, removed: 0, reset: 0, order: 0, hover: 0, marks: 0, camera: 0, viewport: 0, nav: 0, theme: 0, grid: 0, pin: 0, ambient: 0, live: 0, ink: 0, tray: 0, host: 0 };
+  const wakes: Record<keyof DeskWakes, number> = { world: 0, removed: 0, reset: 0, order: 0, hover: 0, marks: 0, camera: 0, viewport: 0, nav: 0, theme: 0, grid: 0, pin: 0, ambient: 0, live: 0, ink: 0, tray: 0, host: 0, over: 0 };
   /** Each object's silhouette as the last build drew it, for the hosts' passes (petition I63, `HostFrame.frameOf`) — one function for every frame. */
   const frameOf = (e: number): MarkFrame | undefined => builder.markFrameOf(e as Entity);
   /** The pegboard drawer's motion (design-017 §3): the facts are core's `Tray`, polled each tick; the slide and the band are here. */
@@ -348,11 +363,32 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
       const amb = inHand ? { frame: ambient.frame(), live: false } : ambient.step(dtMs / 1000, now, pointerNdc(vp));
       ambientLive = amb.live;
       if (amb.live) { dirty = true; wakes.ambient += 1; }
-      // ONLY A HOST'S PASS IS OWED (petition I63-d): the last whole frame's picture once more, the hosts told this frame's clock — from
-      // the ground's kept copy, no build. The mat frame is read by value: a still wind may still move it (the tilt's snap, ambient.ts),
-      // and one that moved is the desk's dirt. A frame the copy cannot draw (in hand, the drawer drawing, a picture of its own) is whole.
+      // ONLY AN OVER PASS IS OWED (petition I65): the last presented frame once more, the over passes told this frame's clock — the
+      // ground's texture of the frame beneath laid again, no build, nothing beneath asked. The mat frame by value, as below. A frame the
+      // texture cannot hold (none drawn since, one drawn without it, a capture, another size) draws the frame beneath again: the level below
+      if (!dirty && !over && above) {
+        above = false;
+        const last = lastInputs;
+        if (last !== null && sameMatFrame(last.mat, amb.frame)) {
+          const at = opts.now?.() ?? now;
+          const inputs: GroundFrameInputs = { ...last, host: { ...(last.host ?? { frameOf }), now: at } };
+          const stats = ground.renderOver(inputs, at);
+          if (stats !== undefined) {
+            lastInputs = inputs;
+            lastFrame = stats;
+            aboveFrames += 1;
+            return;
+          }
+        }
+        over = true;
+      }
+      // ONLY A HOST'S PASS IS OWED (petition I63-d) — or an over pass's frame beneath must be drawn again: the last whole frame's picture
+      // once more, the hosts told this frame's clock — from the ground's kept copy, no build (the over passes asked over it). The mat frame
+      // is read by value: a still wind may still move it (the tilt's snap, ambient.ts), and one that moved is the desk's dirt. A frame the
+      // copy cannot draw (in hand, the drawer drawing, a picture of its own) is whole.
       if (!dirty && over) {
         over = false;
+        above = false;
         const last = lastInputs;
         if (last !== null && sameMatFrame(last.mat, amb.frame)) {
           const at = opts.now?.() ?? now;
@@ -370,6 +406,7 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
       if (!dirty) return;   // IDLE-ZERO: no getCurrentTexture, no submit
       dirty = false;
       over = false;
+      above = false;
       const dpr = Math.min(vp.dpr > 0 ? vp.dpr : 1, maxDpr);
       opts.attach.resize(Math.max(1, Math.round(vp.w * dpr)), Math.max(1, Math.round(vp.h * dpr)));
       const camera = { x: cam.x, y: cam.y, zoom: cam.zoom };
@@ -506,8 +543,16 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
       outside("theme");
     },
     configureGrid(g) { grid = g; dirty = true; wakes.grid += 1; gridGen += 1; outside("grid"); },
-    // a host's word dirties only what lies over the desk (petition I63-d); every other reason, the desk
-    wake(reason) { if (reason === "host") over = true; else dirty = true; wakes[reason] += 1; if (reason === "pin") pinGen += 1; outside(reason); },
+    // a host's word dirties only what lies over the desk (petition I63-d), an over pass's only what lies over the frame (I65); every
+    // other reason, the desk
+    wake(reason) {
+      if (reason === "host") over = true;
+      else if (reason === "over") above = true;
+      else dirty = true;
+      wakes[reason] += 1;
+      if (reason === "pin") pinGen += 1;
+      outside(reason);
+    },
     pinBuild(pins) {
       if (pins.portals !== undefined) portalsOn = pins.portals;
       if (pins.lodZoom !== undefined) lodPin = pins.lodZoom === null ? undefined : pins.lodZoom;
@@ -520,11 +565,12 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
       outside("pin");
     },
     restless(kinds) { restless = kinds; },
-    dirty: () => dirty || over,
-    due: (now) => (blocked || disposed ? Number.POSITIVE_INFINITY : dirty || over || ambientLive ? now : facedAt),
+    dirty: () => dirty || over || above,
+    due: (now) => (blocked || disposed ? Number.POSITIVE_INFINITY : dirty || over || above || ambientLive ? now : facedAt),
     redraws: () => redraws,
     kept: () => keptFrames,
-    stats: () => ({ ...builder.stats(), redraws, frame: lastFrame, ambient: ambient.state(), kept: { frames: keptFrames, ...(opts.ground()?.kept() ?? { made: 0, bytes: 0 }) } }),
+    above: () => aboveFrames,
+    stats: () => ({ ...builder.stats(), redraws, frame: lastFrame, ambient: ambient.state(), kept: { frames: keptFrames, ...(opts.ground()?.kept() ?? { made: 0, bytes: 0 }) }, over: { frames: aboveFrames, ...(opts.ground()?.over() ?? { made: 0, bytes: 0 }) } }),
     wakes: () => ({ ...wakes }),
     lastInputs: () => lastInputs,
     grid: () => grid,
