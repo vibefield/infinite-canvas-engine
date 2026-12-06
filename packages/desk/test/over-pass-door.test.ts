@@ -560,15 +560,17 @@ describe("a host's over pass on a desk layer (petition I65)", () => {
     for (let i = 0; i < 20; i++) tick();
     const rows: string[] = [];
     const cell = (what: string, r: { ms: number; drawn: number }, n: number): void => { expect(r.drawn, what).toBe(n); rows.push(`${what} ${(r.ms * 1000).toFixed(1)} µs`); };
+    // at rest first (it answers 0: today's frames), then drawing, then at rest again — the order's own drift said by the two rest rows
+    const answer = (n: number): void => { probe.answer = n; door.wake(); tick(); tick(); };
+    answer(0);
+    cell("whole, over at rest", timed(300, move), 300);
+    cell("from the copy, over at rest", timed(300, () => hostDoor?.wake()), 300);
+    answer(1);
     cell("whole + over", timed(300, move), 300);
     cell("from the copy + over", timed(300, () => hostDoor?.wake()), 300);
     cell("only the over pass", timed(300, () => door.wake()), 300);
-    probe.answer = 0;
-    door.wake();
-    tick();
-    tick();
-    cell("whole, over at rest", timed(300, move), 300);
-    cell("from the copy, over at rest", timed(300, () => hostDoor?.wake()), 300);
+    answer(0);
+    cell("whole, over at rest again", timed(300, move), 300);
     console.log(`[over] main thread a step, fake device, 41 sheets and a host's pass (the engine's step: core's systems, the desk's flush): ${rows.join(" · ")}`);
   });
 });
