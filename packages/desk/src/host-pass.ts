@@ -29,7 +29,10 @@ import type { GroundTheme } from "./theme";
  * the frame's format, the root slot's view block and gobo, the frame's camera and clock.
  */
 export interface HostPassProgram {
-  /** Unique on a desk: its pipeline's label is `host/<name>` (the profiler's rows), its faults are said under it. */
+  /**
+   * Unique on a desk among its host's passes, under and over (an over pass, petition I65, is said by its name too): its pipeline's label
+   * is `host/<name>` (the profiler's rows), its faults are said under it.
+   */
   readonly name: string;
   /**
    * Made once, on the desk's device and the frame's format — every target the desk draws into shares it (hold/focus.ts) — with the
@@ -95,13 +98,16 @@ export interface HostPass {
 
 export type HostPassState = "pending" | "ready" | "refused" | "struck" | "ended";
 
-/** A host pass on one desk, as the handle hands it back. */
+/** A host's pass on one desk, as the handle hands it back — and a host's over pass's (petition I65, `DeskLayerHandle.overPass`), the same door. */
 export interface HostPassDoor {
   /** `pending` while made · `ready` · `refused` at create · `struck` after three throws · `ended` — removed, the layer disposed or its device lost. */
   status(): HostPassState;
   /** Told at each move, with the reason for `refused`, `struck` and `ended`. Returns the unsubscribe. */
   onStatus(listener: (state: HostPassState, reason?: string) => void): () => void;
-  /** Something the host's frame shows moved outside a step: the desk draws a frame (a sleeping loop wakes, `desk:host`). */
+  /**
+   * Something the host's frame shows moved outside a step: the desk draws a frame (a sleeping loop wakes, `desk:host`; an over pass's,
+   * `desk:over` — a frame in which only the over passes moved, asking one that rests again).
+   */
   wake(): void;
   /** Disposed after the frame in flight, never inside one. Idempotent. */
   remove(): void;

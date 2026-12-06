@@ -11,7 +11,42 @@ desk's own picture moved since its last whole frame, a frame lays the KEPT COPY 
 the hosts' passes and the marks over it: no build, no kind's `prepare`, one submit — and byte for byte the frame a whole redraw
 would have drawn. Nothing changes for a desk with no host's pass, and nothing for a host's code: no option, no opt-in.
 
+**A host's chrome can read the desk under it (petition I65).** A host whose chrome must bend and soften what lies under it had
+only the page's backdrop filter, which re-reads the canvas on every frame it presents. Now it hands the desk an OVER PASS: drawn
+last, over the whole presented frame, handed that frame as a texture — its own shader reads the desk under it inside the
+desk's frame, and while only the over pass moves the frame beneath is laid again, nothing under it asked. Nothing changes for a
+desk with none: no texture, no pass, today's frame to the byte.
+
 ### Added
+
+<!-- petition I65 — a host's over pass: drawn last, over the whole frame, handed the frame beneath it (2026-12-06; VibeField) -->
+- **A HOST'S OVER PASS — `DeskLayerHandle.overPass(program)` → `HostPassDoor`; `OverPassProgram`, `OverPass`, `OverFrame`
+  (`@vibecook/ice/desk`)** (petition I65). Shaped, made, watched, woken and ended as a host's pass (`hostPass`) is, on the same
+  door. With one to ask, the presented frame's last pass draws into a texture of the canvas's size and format instead of the
+  swap chain; each over pass is asked `prepare(encoder, frame)` — `OverFrame`: `now`, the presented frame's `view`, `size`,
+  `light`, `theme` and `beneath`, a `GPUTextureView` of the whole frame under the over passes (the desk's picture, the hosts'
+  passes, the marks, the drawer, in a held frame the hand's composite: the canvas's own bytes, texel (0, 0) its top-left, to
+  sample and never to write, valid until the end of that frame's `draw`) — and may record passes of its own reading it; then
+  ONE pass into the swap chain lays the texture whole and asks each `draw`. One submit. Several over passes draw in registration
+  order and read the same `beneath`: no chain. Only the presented frame draws them — a capture, a still, a held frame's copy and
+  hand never do. A pass that answers 0 from `prepare` RESTS: the desk's own frames ask it no more, and are today's, until its door's
+  `wake` or its `due` asks it again (the frame it first answers 0 in lays the texture alone). Its throws and the GPU errors its
+  calls raise (a validation scope of its own over each) are its strikes, through `RenderBoundary.host`: a host's passes, under and
+  over, share one namespace on a desk. `packages/desk/test/over-pass.test.ts`, `over-pass-door.test.ts`; Dawn:
+  `over-pass.dawn.test.ts`.
+- **THE THIRD LEVEL OF DIRT**: an over pass's `due` or its door's `wake` alone (`wake("over")`) lays the texture of the last
+  presented frame again and asks the over passes — no build, no kind's, host's or marks' prepare (`Ground.renderOver`); anything
+  that draws beneath them (the kept copy's inputs, a host's due or wake, the marks, the drawer, the hand) draws it again, from the
+  kept copy where it can be.
+- **Its texture**: `over/beneath` (the memory ledger's `over` row), made by the first frame that asks an over pass, let go once
+  none has drawn for `LAYER_IDLE_MS` — a registered time, `DeskLayerHandle.due(now).beneath` — at a size change, with the last
+  over pass removed, and with the desk.
+- **Its witnesses**: `GroundStats.over` (`{ beneath: "made" | "used", drawn }`; absent with no over pass asked),
+  `DeskReflectorStats.over` (`frames`, `made`, `bytes`), `DeskReflector.above()`, `DeskLayerPerf.over` and `overMs`,
+  `DeskLayerHandle.due(now).overs` (each over pass's due by name), `DeskWakes.over`.
+- **The ground's half**: `Ground.overs` (`OverSeat { name, pass, rests }`), `Ground.renderOver(inputs, now)`, `idleOver(now, ms?)`,
+  `overIdleAt(ms?)` and `over()`; `renderHeldFrame` takes a trailing `last(encoder)` (what the caller records after the held
+  frame's last pass, before its submit); `KeptCopy` takes its texture's label; `createHostPass` is generic over the pass it makes.
 
 <!-- petition I63-d — the kept copy: a frame from the desk's own picture while only a host's pass moves (2026-12-04; VibeField) -->
 - **THE KEPT COPY (`@vibecook/ice/desk`)** (petition I63-d). The reflector keeps two levels of dirt: everything that moves the
@@ -43,6 +78,12 @@ would have drawn. Nothing changes for a desk with no host's pass, and nothing fo
   frame is owed for a host's word as before.
 - **`DeskLayerHandle.due(now)` gains `kept`**, `DeskReflectorStats` gains `kept`, `DeskLayerPerf` gains `kept` and `keptMs`, and
   `DeskReflector` gains `kept()` — a host that builds any of them by hand adds them.
+
+<!-- petition I65 — what a caller of 0.25.0 notices (2026-12-06; VibeField) -->
+- **A host's pass and an over pass may not share a name on one desk**: `hostPass` throws for a name an over pass's door holds, as
+  for one a host's pass holds.
+- **`DeskLayerHandle.due(now)` gains `overs` and `beneath`**, `DeskReflectorStats` gains `over`, `DeskLayerPerf` gains `over` and
+  `overMs`, `DeskReflector` gains `above()`, `DeskWakes` gains `over` — a host that builds any of them by hand adds them.
 
 ## [0.25.0] — 2026-12-05
 
