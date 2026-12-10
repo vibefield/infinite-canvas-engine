@@ -34,6 +34,8 @@ import { PRINT_FIXTURES, printSheetOf } from "./prints.mjs";
 import { inflateRawSync } from "node:zlib";
 import { acquire } from "../../desk/src/engine/device.ts";
 import { Target, readback } from "../../desk/src/engine/target.ts";
+import { keepable } from "../../desk/src/ground.ts";
+import { KeptCopy } from "../../desk/src/kept.ts";
 import { DEFAULT_MAT_CONFIG } from "../../desk/src/mat/layout.ts";
 import { labelReach, labelsAlong, rulerLevels } from "../../desk/src/lattice/ruler.ts";
 import { lod } from "../../desk/src/lattice/lod.ts";
@@ -1626,6 +1628,42 @@ for (const sc of scenes) if (sc.trayed) { if (!(await trayCheck(sc))) failed += 
 for (const sc of scenes) if (sc.capture) { if (!(await captureCheck(sc))) failed += 1; }
 for (const sc of scenes) if (sc.unmarked) { if (!(await unmarkedCheck(sc))) failed += 1; }
 for (const sc of scenes) if (sc.missing) { if (!(await missingCheck(sc))) failed += 1; }
+/**
+ * THE KEPT COPY (petition I63-d): for every rest still a frame may come from (`keepable` — no hand, the drawer drawing nothing), ONE
+ * set of its inputs drawn whole twice, then from a fresh kept copy twice — the frame that MAKES the copy (the slot tree prepared again,
+ * the desk drawn into the copy, the copy laid) and the frame that only LAYS it — each byte for byte the second whole frame: the copy is
+ * every reference kind's pixels, a live inside's, a flight's, a night's, the marks over them. A still whose two whole frames differ
+ * (a kind's work landing a frame late) is said and not held to it.
+ */
+{
+  let checked = 0;
+  const unsettled = [];
+  const off = [];
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  for (const sc of scenes) {
+    const s = sc.scene;
+    if (s.hold !== undefined && s.hold.e > 0) continue;
+    const { target, w, h } = targetOf(s);
+    const { rootGrid, inputs } = desk.inputsOf(s, { marks: true });
+    if (!keepable(inputs)) continue;
+    const drawn = async (encode) => {
+      await scoped(`frame ${++probe.frames}`, () => { const encoder = device.createCommandEncoder({ label: "ground" }); encode(encoder); device.queue.submit([encoder.finish()]); });
+      return readback(device, target.texture, 4);
+    };
+    await drawn((e) => desk.encodeWhole(e, target.view, { w, h }, rootGrid, inputs));
+    const whole = await drawn((e) => desk.encodeWhole(e, target.view, { w, h }, rootGrid, inputs));
+    const again = await drawn((e) => desk.encodeWhole(e, target.view, { w, h }, rootGrid, inputs));
+    if (!same(whole, again)) { unsettled.push(sc.name); continue; }
+    const copy = new KeptCopy(device, FORMAT);
+    const made = await drawn((e) => desk.encodeKept(e, target.view, { w, h }, rootGrid, inputs, copy));
+    const used = await drawn((e) => desk.encodeKept(e, target.view, { w, h }, rootGrid, inputs, copy));
+    copy.release();
+    checked += 1;
+    if (!same(made, whole) || !same(used, whole)) off.push(`${sc.name} (${same(made, whole) ? "" : "made"}${same(made, whole) || same(used, whole) ? "" : ", "}${same(used, whole) ? "" : "used"})`);
+  }
+  console.log(`${off.length ? "FAIL" : "PASS"}  kept copy  ${checked} still(s): the frame that makes the copy and the frame that lays it byte for byte the whole (petition I63-d)${unsettled.length ? ` · ${unsettled.length} not settled in one frame, not held: ${unsettled.slice(0, 5).join(", ")}` : ""}${off.length ? ` · OFF: ${off.slice(0, 5).join(" · ")}` : ""}`);
+  if (off.length) failed += 1;
+}
 // THE GOLDEN's verdict: every scene drawn as committed — or, blessing, the drawn shas written (ORACLE_ONLY merges its scenes in)
 if (bless) {
   const next = only ? { ...golden, ...drawnShas } : drawnShas;

@@ -101,6 +101,9 @@ function doorOf(handle: DeskLayerHandle, program: HostPassProgram, told: string[
   return door;
 }
 
+/** The frames a desk drew: whole, and — since petition I63-d — from its kept copy, a host's pass alone moving. */
+const drawnOf = (handle: DeskLayerHandle): number => handle.redraws() + ((handle.stats() as unknown as { kept?: { frames: number } }).kept?.frames ?? 0);
+
 /** The microtasks and a turn: a create's promise settled, a loss told. */
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const hostsOf = (desk: LayerMount): readonly { readonly name: string }[] | undefined => (desk.handle.ground() as unknown as { hosts?: { name: string }[] } | null)?.hosts;
@@ -120,10 +123,10 @@ function display(desk: LayerMount, period: number) {
   const steps: number[] = [];
   const drew: number[] = [];
   const step = (): void => {
-    const before = desk.handle.redraws();
+    const before = drawnOf(desk.handle);
     desk.ce.engine.step(clock.t);
     steps.push(clock.t);
-    if (desk.handle.redraws() !== before) drew.push(clock.t);
+    if (drawnOf(desk.handle) !== before) drew.push(clock.t);
     const due = frame.nextStep(clock.t);
     if (due <= clock.t) return;
     asleep = true;
@@ -189,9 +192,9 @@ describe("a host's pass on a desk layer (petition I63, I63-b)", () => {
     expect(() => doorOf(desk.handle, probeHost().program)).toThrow(/"test"/);
     await settle();
     expect(told).toEqual(["ready"]);
-    const redraws = desk.handle.redraws();
+    const redraws = drawnOf(desk.handle);
     expect(desk.toSleep()).toBeLessThan(400);
-    expect(desk.handle.redraws() - redraws).toBe(1);
+    expect(drawnOf(desk.handle) - redraws).toBe(1);
     expect(probe.frames.map((f) => f.target)).toEqual(["frame"]);
     expect(() => doorOf(desk.handle, { name: "", create: probeHost().program.create })).toThrow();
     door.remove();
@@ -329,12 +332,12 @@ describe("a host's pass on a desk layer (petition I63, I63-b)", () => {
     const submits = desk.handle.submits();
     const total = submits?.total() ?? -1;
     const steps = desk.ce.engine.frame.sleepStats().steps;
-    const redraws = desk.handle.redraws();
+    const redraws = drawnOf(desk.handle);
     d.run(240);
     expect(desk.ce.engine.frame.sleepStats().steps - steps).toBe(0);
     for (let i = 0; i < 240; i++) { d.clock.t += HZ120; desk.ce.engine.step(d.clock.t); }   // rig:idle's 240 frames, stepped anyway
     expect(submits?.total()).toBe(total);
-    expect(desk.handle.redraws()).toBe(redraws);
+    expect(drawnOf(desk.handle)).toBe(redraws);
   });
 
   it("a host due at a TIME draws exactly one frame then — a timed step — and sleeps again", async () => {
@@ -352,10 +355,10 @@ describe("a host's pass on a desk layer (petition I63, I63-b)", () => {
     desk.ce.engine.frame.wake("test");
     d.toSleep();
     const timed = desk.ce.engine.frame.sleepStats().timed;
-    const redraws = desk.handle.redraws();
+    const redraws = drawnOf(desk.handle);
     d.run(Math.ceil(3000 / HZ120));
     expect(desk.ce.engine.frame.sleepStats().timed - timed).toBe(1);
-    expect(desk.handle.redraws() - redraws).toBe(1);
+    expect(drawnOf(desk.handle) - redraws).toBe(1);
     expect(drawnAt).toBeGreaterThanOrEqual(at);
     expect(drawnAt).toBeLessThan(at + HZ120);
     expect(d.asleep()).toBe(true);
@@ -437,11 +440,11 @@ describe("a host's pass on a desk layer (petition I63, I63-b)", () => {
     await settle();
     expect(desk.toSleep()).toBeLessThan(400);
     const presented = probe.frames.at(-1) as HostFrame;
-    const redraws = desk.handle.redraws();
+    const redraws = drawnOf(desk.handle);
     probe.frames.length = 0;
     expect(await desk.handle.capture({ marks: false, scale: 0.5 })).toMatchObject({ width: 1200, height: 800 });
     expect(probe.frames.map((f) => [f.target, f.now, f.view.dpr, f.capture])).toEqual([["capture", presented.now, 1, { marks: false }]]);
-    expect(desk.handle.redraws()).toBe(redraws);
+    expect(drawnOf(desk.handle)).toBe(redraws);
   });
 
   it("REMOVED: `ended`, disposed once, drawn no more; idempotent — and asked inside the frame it is drawn in, disposed after that frame, never inside it", async () => {

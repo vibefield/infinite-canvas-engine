@@ -9,6 +9,11 @@
 // wind's clock is a frame, and the policy is what lets it stop. A pointer move, a gesture or a
 // flight is a TOUCH that keeps the ambient awake.
 //
+// TWO LEVELS OF DIRT (petition I63-d, 2026-12-04): everything above dirties the DESK — its own picture moved, so the frame is built,
+// prepared and drawn whole. A host's pass due, or its door's word (`wake("host")`), dirties only what is drawn over the desk: while
+// nothing of the desk moved since its last whole frame (and the wind's clocks, the gobo and the tilt read the same), the frame is the
+// ground's KEPT COPY of the desk's own picture with the hosts and the marks over it (`Ground.renderKept`) — no build, no kind asked.
+//
 // The reflector reads the world's Camera, Viewport, FrameInfo and the local mouse pointer's screen
 // point; it writes nothing to the ECS and reads no layout — the viewport is the resource the facade's
 // ResizeObserver writes; the frame's dt is `FrameInfo`'s (clamped by the engine), never a clock of
@@ -46,6 +51,7 @@ import {
 } from "@ice/core";
 import type { KindFaults } from "../faults";
 import type { Ground, GroundFrameInputs, GroundStats } from "../ground";
+import type { MatFrame } from "../mat/layout";
 import type { MarkFrame } from "../marks/layout";
 import { type KindLocal, type ObjectKind, rectOf } from "../kinds/world";
 import { lampOf } from "../mat/lamp";
@@ -110,9 +116,14 @@ export type DeskWakes = Readonly<Record<DeskWakeReason | "camera" | "viewport" |
 export interface DeskReflectorStats extends DeskBuilderStats {
   /** Whole-frame renders so far — the churn instrument (0 on an idle desk). */
   readonly redraws: number;
-  /** The ground's stats for the last frame drawn (null before the first). */
+  /** The ground's stats for the last frame drawn (null before the first) — its `kept` says a frame from the kept copy (petition I63-d). */
   readonly frame: GroundStats | null;
   readonly ambient: AmbientState;
+  /**
+   * THE KEPT COPY (petition I63-d): `frames` drawn from it so far (beside `redraws`, the whole ones), the copies `made` (a making
+   * frame each — one per settled picture under a moving host), and its `bytes` now (0 while none is held).
+   */
+  readonly kept: { readonly frames: number; readonly made: number; readonly bytes: number };
 }
 
 export interface DeskReflector {
@@ -137,7 +148,7 @@ export interface DeskReflector {
   pinBuild(pins: { readonly portals?: boolean; readonly lodZoom?: number | null; readonly freeze?: boolean; readonly holdRedress?: boolean; readonly hold?: HoldPin | null }): void;
   /** The kinds whose own state moved this tick (their `local.tick` wanted a frame): the builder remakes their records this build (D6). */
   restless(kinds: ReadonlySet<string>): void;
-  /** The frame dirty and not yet drawn (a rig's witness). */
+  /** A frame owed and not yet drawn — the desk's own dirt or a host's word (a rig's witness). */
   dirty(): boolean;
   /**
    * WHEN THE REFLECTOR IS NEXT DUE (K7a — its registered wake): `now` while a frame is owed (dirt, a live spring or ghost, the
@@ -146,6 +157,8 @@ export interface DeskReflector {
    */
   due(now: number): number;
   redraws(): number;
+  /** Frames drawn from the kept copy so far (petition I63-d): a host's alone, no build. */
+  kept(): number;
   stats(): DeskReflectorStats;
   wakes(): DeskWakes;
   /** The inputs of the last render, as handed to `Ground.render`. */
@@ -197,8 +210,11 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
   const kindOn = (kind: ObjectKind | undefined): ObjectKind | undefined => (kind === undefined || faults === undefined || mountedKinds.has(kind.name) ? kind : undefined);
   let looks = looksOf(lookKinds(), palette, theme);
   let dirty = true;
+  /** Only a host's pass is owed a frame (petition I63-d — `wake("host")`): the desk's own picture stands. */
+  let over = false;
   let disposed = false;
   let redraws = 0;
+  let keptFrames = 0;
   let lastInputs: GroundFrameInputs | null = null;
   let lastFrame: GroundStats | null = null;
   let builtTick = -1;
@@ -332,8 +348,28 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
       const amb = inHand ? { frame: ambient.frame(), live: false } : ambient.step(dtMs / 1000, now, pointerNdc(vp));
       ambientLive = amb.live;
       if (amb.live) { dirty = true; wakes.ambient += 1; }
+      // ONLY A HOST'S PASS IS OWED (petition I63-d): the last whole frame's picture once more, the hosts told this frame's clock — from
+      // the ground's kept copy, no build. The mat frame is read by value: a still wind may still move it (the tilt's snap, ambient.ts),
+      // and one that moved is the desk's dirt. A frame the copy cannot draw (in hand, the drawer drawing, a picture of its own) is whole.
+      if (!dirty && over) {
+        over = false;
+        const last = lastInputs;
+        if (last !== null && sameMatFrame(last.mat, amb.frame)) {
+          const at = opts.now?.() ?? now;
+          const inputs: GroundFrameInputs = { ...last, host: { ...(last.host ?? { frameOf }), now: at } };
+          const stats = ground.renderKept(inputs, at);
+          if (stats !== undefined) {
+            lastInputs = inputs;
+            lastFrame = stats;
+            keptFrames += 1;
+            return;
+          }
+        }
+        dirty = true;
+      }
       if (!dirty) return;   // IDLE-ZERO: no getCurrentTexture, no submit
       dirty = false;
+      over = false;
       const dpr = Math.min(vp.dpr > 0 ? vp.dpr : 1, maxDpr);
       opts.attach.resize(Math.max(1, Math.round(vp.w * dpr)), Math.max(1, Math.round(vp.h * dpr)));
       const camera = { x: cam.x, y: cam.y, zoom: cam.zoom };
@@ -470,7 +506,8 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
       outside("theme");
     },
     configureGrid(g) { grid = g; dirty = true; wakes.grid += 1; gridGen += 1; outside("grid"); },
-    wake(reason) { dirty = true; wakes[reason] += 1; if (reason === "pin") pinGen += 1; outside(reason); },
+    // a host's word dirties only what lies over the desk (petition I63-d); every other reason, the desk
+    wake(reason) { if (reason === "host") over = true; else dirty = true; wakes[reason] += 1; if (reason === "pin") pinGen += 1; outside(reason); },
     pinBuild(pins) {
       if (pins.portals !== undefined) portalsOn = pins.portals;
       if (pins.lodZoom !== undefined) lodPin = pins.lodZoom === null ? undefined : pins.lodZoom;
@@ -483,10 +520,11 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
       outside("pin");
     },
     restless(kinds) { restless = kinds; },
-    dirty: () => dirty,
-    due: (now) => (blocked || disposed ? Number.POSITIVE_INFINITY : dirty || ambientLive ? now : facedAt),
+    dirty: () => dirty || over,
+    due: (now) => (blocked || disposed ? Number.POSITIVE_INFINITY : dirty || over || ambientLive ? now : facedAt),
     redraws: () => redraws,
-    stats: () => ({ ...builder.stats(), redraws, frame: lastFrame, ambient: ambient.state() }),
+    kept: () => keptFrames,
+    stats: () => ({ ...builder.stats(), redraws, frame: lastFrame, ambient: ambient.state(), kept: { frames: keptFrames, ...(opts.ground()?.kept() ?? { made: 0, bytes: 0 }) } }),
     wakes: () => ({ ...wakes }),
     lastInputs: () => lastInputs,
     grid: () => grid,
@@ -568,6 +606,16 @@ function readGhosts(w: World): CarryGhost[] {
     }
   });
   return out;
+}
+
+/** The same mat frame by value (petition I63-d): its clocks, its noise, the gobo's matrix and the tilt — what the desk's own shaders read. */
+function sameMatFrame(a: MatFrame | undefined, b: MatFrame | undefined): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  if (a.time !== b.time || a.goboTime !== b.goboTime || a.noise[0] !== b.noise[0] || a.noise[1] !== b.noise[1]) return false;
+  if (a.goboMatrix.length !== b.goboMatrix.length || a.goboMatrix.some((v, i) => v !== b.goboMatrix[i])) return false;
+  if (a.tilt === undefined || b.tilt === undefined) return a.tilt === b.tilt;
+  return a.tilt[0] === b.tilt[0] && a.tilt[1] === b.tilt[1];
 }
 
 /**

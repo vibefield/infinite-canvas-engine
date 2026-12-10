@@ -17,6 +17,8 @@ export * from "./ground";
 export type { HostFrame, HostPass, HostPassDoor, HostPassProgram, HostPassState } from "./host-pass";
 // …and the marks' own geometry a host draws beside them: an object's frame under a camera, and how far a selection's pencil stands
 export { frameOnScreen, selectionGeometry } from "./marks/layout";
+// THE KEPT COPY (petition I63-d): the desk's own picture kept while only a host's pass moves — what `encodeKeptFrame` draws from
+export { KeptCopy } from "./kept";
 export * from "./tray/index";
 export * from "./host/index";
 export * from "./compose/index";
