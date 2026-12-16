@@ -6,11 +6,14 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
-**The pegboard in teak, its header a plank (petition I66).** A second wood for the drawer's board, `board: "teak"` — light
-honey teak, matte, its grain rough and its own (each ring a thin line at its own place across the ring, broken along the
-grain, wandering in long arcs, fine fibres among the lines) — and, on either wood, `plank: true`: the header laid as a plank
-over the board, still while the board scrolls under it, what scrolls up sliding under its edge, its seam shown only once the
-board is scrolled. By addition: the walnut and its veil draw as they did, and the hardboard's program is untouched.
+## [0.27.0] — 2026-12-16
+
+**The pegboard in teak, its header a plank (petition I66), released on `latest`.** A second wood for the drawer's board,
+`board: "teak"` — light honey teak, matte, its grain rough and its own (each ring a thin line at its own place across the
+ring, broken along the grain, wandering in long arcs, fine fibres among the lines) — and, on either wood, `plank: true`: the
+header laid as a plank over the board, still while the board scrolls under it, what scrolls up sliding under its edge, its
+seam shown only once the board is scrolled. By addition: the walnut and its veil draw as they did, and the hardboard's
+program is untouched.
 
 ### Added
 
