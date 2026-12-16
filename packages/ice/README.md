@@ -18,11 +18,10 @@ an archetype ECS with reactivity and opt-in Loro-CRDT durable + presence layers.
 > `./desk`, `./desk/engine`, `./desk/objects` are new. The full list is the changelog's
 > `### Removed` under the 0.14.0 release.
 
-**0.26.0** draws a moving host mark without redrawing the whole desk (petition I63-d): while only a
-host's pass moves, a frame is the kept copy of the desk's own picture with the hosts' passes and the
-marks over it, byte for byte the whole frame. Nothing changes for a desk with no host's pass, and
-nothing for a host's code; the changelog's `### Changed` under 0.26.0 says what a caller of 0.25.0
-that counts frames by `redraws()` or builds the layer's or the reflector's types by hand notices.
+**0.27.0** puts the drawer's board in light honey teak (petition I66): its grain rough and its
+own, each ring a thin line at its own place across the ring, broken along the grain; and on either
+wood the header laid as a plank over the board, what scrolls up sliding under its edge, no seam at
+rest (`tray: { board: "teak", plank: true }`). Nothing changes for a desk that asks for neither.
 
 ```sh
 pnpm add @vibecook/ice react react-dom     # react/react-dom are optional peers
