@@ -6,10 +6,13 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
-**A moving host mark no longer redraws the whole desk (petition I63-d).** While only a host's pass is due and nothing of the
-desk's own picture moved since its last whole frame, a frame lays the KEPT COPY of that picture (one full-screen draw) and draws
-the hosts' passes and the marks over it: no build, no kind's `prepare`, one submit — and byte for byte the frame a whole redraw
-would have drawn. Nothing changes for a desk with no host's pass, and nothing for a host's code: no option, no opt-in.
+## [0.26.0] — 2026-12-16
+
+**A moving host mark no longer redraws the whole desk (petition I63-d), released on `latest`.** While only a host's pass is
+due and nothing of the desk's own picture moved since its last whole frame, a frame lays the KEPT COPY of that picture (one
+full-screen draw) and draws the hosts' passes and the marks over it: no build, no kind's `prepare`, one submit — and byte for
+byte the frame a whole redraw would have drawn. Nothing changes for a desk with no host's pass, and nothing for a host's
+code: no option, no opt-in.
 
 ### Added
 
@@ -37,7 +40,7 @@ would have drawn. Nothing changes for a desk with no host's pass, and nothing fo
 
 ### Changed
 
-<!-- petition I63-d — what a caller of 0.24.0 notices (2026-12-04; VibeField) -->
+<!-- petition I63-d — what a caller of 0.25.0 notices (2026-12-04; VibeField) -->
 - **A host's wake no longer counts as a whole frame**: `redraws()` counts whole frames only, so a host that counted its own
   frames by it reads `redraws()` plus `stats().kept.frames`; `perf().frames` counts both. `dirty()` and the reflector's `due` say a
   frame is owed for a host's word as before.
