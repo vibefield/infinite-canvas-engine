@@ -368,6 +368,63 @@ export const WALNUT = {
 } as const;
 
 /**
+ * THE TEAK BOARD (petition I66): the wood board's other look (`deskLayer({ tray: { board: "teak" } })`) — light honey teak, a warm caramel,
+ * matte, its grain read off the petition's reference ("Light honey teak, warm caramel tone, fine horizontal grain, subtle tonal variation,
+ * and a matte finish"; 2026-12-15) and, on 2026-12-16, its PATTERN studied there ("more rough"): each ring a thin dark LINE of its own at
+ * an uneven pitch — no period across the grain — the lines' strengths uneven and BROKEN along the grain, the grain wandering in long slow
+ * arcs, fine FIBRES among them (many pores), the tone in broad bands. The reference measured (its pixels, 0.94 a CSS px): its board #C88247
+ * (p02 #B46F39 … p98 #D28B50), its detail's correlation along the grain 0.81 at 8 px and 0.29 at 64, across it 0.07 at 2 and no period, its
+ * grain's angle p50 1.4° and p98 5.5°; this wood, drawn by `woodAt` at that scale, 0.91 and 0.28, 0.01 and none, 1.5° and 4.8°. Its NAMES
+ * are carved and filled near white, the cut a little shallower than the walnut's on the lighter wood. The walnut's fields read by the
+ * walnut's law; `grain` is the teak's own (I66): the walnut has none, and draws as it drew.
+ */
+export const TEAK = {
+  early: { token: "I66 — teak's earlywood, honey, oiled, lit flat", css: "#cd864a" },
+  late: { token: "I66 — teak's latewood, its lines", css: "#a65f2b" },
+  pore: { token: "I66 — teak's open pores, its fibres", css: "#7a4521" },
+  ink: { token: "I66 — the carved names' fill, near white", css: "#fdf8ee" },
+  share: 0.9,
+  pores: 0.3,
+  ring: 9,
+  warp: 3.4,
+  tone: 0.1,
+  streak: 0.09,
+  seed: 11,
+  offset: [157, 43] as const,
+  cover: 0.96,
+  relief: 0.6,
+  cut: 0.12,
+  /** A drilled hole's floor on the light wood: darker than the walnut's (`DRILL.floor`, `DRILL.wall`), so a hole reads as a hole. */
+  floor: [0.2, 0.34] as const,
+  wall: [0.72, 0.92] as const,
+  /** I66 — the teak's own grain (tray/wood.ts `WoodGrain`; the walnut has none). */
+  grain: {
+    /**
+     * The bands of its own (tray/wood.ts `woodBands`): each `[across, num, den]` — cells a CSS px across, `num/den` cells a CSS px down.
+     * The wander's two slower and longer than the walnut's (`[0.0013, 1, 250]`, `[0.0052, 3, 250]`), so the grain sweeps in arcs; the
+     * streaks longer and finer (`[0.004, 6, 25]`); the pores long and fine, fibres (`[0.07, 5, 4]`).
+     */
+    drift: [0.0007, 1, 400] as const,
+    drift3: [0.0028, 3, 250] as const,
+    streak: [0.008, 1, 4] as const,
+    pores: [0.08, 1, 1] as const,
+    /** The pores' threshold on their noise: the walnut's 0.86 … 0.97 are a few short dashes, these many fibres. */
+    poreFrom: 0.72,
+    poreTo: 0.95,
+    /** Each ring a line: its centre moved across its ring by up to ± half of `jitter` (of a ring), `half` wide each side and `soft` more (CSS px). */
+    jitter: 0.6,
+    half: 0.65,
+    soft: 0.5,
+    /** A line's strength: `floor + span × mix(h, h², curve)`, `h` its ring's hash (the walnut's 0.4 + 0.6 h), broken along the grain by `breaks` on cells `breakAcross` a CSS px. */
+    floor: 0.2,
+    span: 0.8,
+    curve: 1,
+    breaks: 0.6,
+    breakAcross: 0.01,
+  },
+} as const;
+
+/**
  * THE MISSING FACE (petition I24 — missing/): what the desk draws for an object NOTHING can draw — its kind refused at create or
  * quarantined at three strikes (faults.ts), or its type without a kind on this desk. Faint and square to the mat, the size of the
  * object's box, and no text (the kind's name is said in the notice, never on the desk): a wash of the desk's ink, its hatching at 45°

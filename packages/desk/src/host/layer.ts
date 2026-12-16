@@ -79,7 +79,7 @@ import { createGpuProfiler, type GpuProfiler } from "../gpu-profiler";
 import { instrumentSubmits, type SubmitInstrument } from "../submit-instrument";
 import type { GroundTheme, Palette } from "../theme";
 import { surface } from "./surface";
-import { DRAWER, shapeOf, type TrayOptions } from "../tray/drawer";
+import { DRAWER, shapeOf, type TrayOptions, woodBoard } from "../tray/drawer";
 import { TRAY_NAMES } from "../tray/names";
 import type { TrayFluxState, TrayPin } from "../tray/flux";
 import type { TrayLaid } from "../tray/pass";
@@ -769,17 +769,25 @@ function hostNumber(name: string, v: number | undefined): number | undefined {
   return v;
 }
 
-/** The board a host names (petition I64): the hardboard (absent) or the walnut — anything else refused at the mount, by its name. */
+/** The board a host names (petitions I64, I66): the hardboard (absent), the walnut or the teak — anything else refused at the mount, by its name. */
 function boardOf(board: unknown): TrayOptions["board"] {
-  if (board === undefined || board === "hardboard" || board === "walnut") return board;
-  throw new Error(`[ice] deskLayer: \`tray.board\` is ${JSON.stringify(board) ?? String(board)} — "hardboard" or "walnut"`);
+  if (board === undefined || board === "hardboard" || board === "walnut" || board === "teak") return board;
+  throw new Error(`[ice] deskLayer: \`tray.board\` is ${JSON.stringify(board) ?? String(board)} — "hardboard", "walnut" or "teak"`);
+}
+
+/** The header as a plank as a host asks it (petition I66): a boolean, and a wood board's alone — the hardboard's header is its veil. */
+function plankOf(plank: unknown, board: TrayOptions["board"]): boolean {
+  if (plank === undefined || plank === false) return false;
+  if (plank !== true) throw new Error(`[ice] deskLayer: \`tray.plank\` is ${JSON.stringify(plank) ?? String(plank)} — a boolean`);
+  if (!woodBoard(board)) throw new Error("[ice] deskLayer: `tray.plank` lays a wood board's header as a plank over it — name `tray.board: \"walnut\"` or `\"teak\"` with it (the hardboard's header is its veil)");
+  return true;
 }
 
 /** The face the walnut's names are cut in as a host names it (petition I64-c): a CSS font family, and the walnut's alone. */
 function nameFontOf(family: unknown, board: TrayOptions["board"]): string | undefined {
   if (family === undefined) return undefined;
   if (typeof family !== "string" || family.trim() === "") throw new Error(`[ice] deskLayer: \`tray.nameFont\` is ${JSON.stringify(family) ?? String(family)} — a CSS font family`);
-  if (board !== "walnut") throw new Error("[ice] deskLayer: `tray.nameFont` is the face the walnut board's names are carved in — name `tray.board: \"walnut\"` with it (the hardboard's tape keeps its own)");
+  if (!woodBoard(board)) throw new Error("[ice] deskLayer: `tray.nameFont` is the face a wood board's names are carved in — name `tray.board: \"walnut\"` or `\"teak\"` with it (the hardboard's tape keeps its own)");
   return family;
 }
 
@@ -799,8 +807,8 @@ function clearRectsOf(rects: unknown, board: TrayOptions["board"]): readonly { r
   if (!Array.isArray(rects) || !rects.every(rect)) {
     throw new Error(`[ice] tray.clear: the rects are ${said()} — null, or an array of { x0, y0, x1, y1 }: CSS px from the drawer's top-left, four finite numbers, x0 ≤ x1 and y0 ≤ y1`);
   }
-  if (rects.length > 0 && board !== "walnut") {
-    throw new Error("[ice] tray.clear: a clear rect keeps the walnut board's holes off a host's words — mount it with `tray.board: \"walnut\"` (the hardboard's holes are its own)");
+  if (rects.length > 0 && !woodBoard(board)) {
+    throw new Error("[ice] tray.clear: a clear rect keeps a wood board's holes off a host's words — mount it with `tray.board: \"walnut\"` or `\"teak\"` (the hardboard's holes are its own)");
   }
   return rects;
 }
@@ -809,7 +817,7 @@ function clearRectsOf(rects: unknown, board: TrayOptions["board"]): readonly { r
 function bleedOf(bleed: unknown, board: TrayOptions["board"]): boolean {
   if (bleed === undefined || bleed === false) return false;
   if (bleed !== true) throw new Error(`[ice] deskLayer: \`tray.bleed\` is ${JSON.stringify(bleed) ?? String(bleed)} — a boolean`);
-  if (board !== "walnut") throw new Error("[ice] deskLayer: `tray.bleed` runs the walnut board edge to edge — name `tray.board: \"walnut\"` with it (the hardboard keeps its sawn border)");
+  if (!woodBoard(board)) throw new Error("[ice] deskLayer: `tray.bleed` runs a wood board edge to edge — name `tray.board: \"walnut\"` or `\"teak\"` with it (the hardboard keeps its sawn border)");
   return true;
 }
 
@@ -854,9 +862,10 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     const footFade = hostNumber("tray.footFade", opts.tray?.footFade);
     const board = boardOf(opts.tray?.board);
     const bleed = bleedOf(opts.tray?.bleed, board);
+    const plank = plankOf(opts.tray?.plank, board);
     const nameFamily = nameFontOf(opts.tray?.nameFont, board);
-    /** The drawer as the host set it (I21, I64), as the reflector, its flux and the anchor read it. */
-    const trayOpts: TrayOptions = { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}), ...(board === "walnut" ? { board } : {}), ...(bleed ? { bleed } : {}) };
+    /** The drawer as the host set it (I21, I64, I66), as the reflector, its flux and the anchor read it. */
+    const trayOpts: TrayOptions = { ...(foot !== undefined ? { foot } : {}), ...(footFade !== undefined ? { footFade } : {}), ...(woodBoard(board) ? { board } : {}), ...(bleed ? { bleed } : {}), ...(plank ? { plank } : {}) };
     const cursors = opts.cursors !== false;   // the host's word on the room's other people (I26), told it on the handle
     const canvas = doc.createElement("canvas");
     canvas.style.position = "absolute";
@@ -1040,7 +1049,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       if (lend !== undefined) services.lend(lend({ use: services.use, wake: () => ctx.frame?.wake("desk:service") }), `the object "${t.type}"`);
     }
     // the walnut's carved names (I64-c): cut by the raster the host lends (`TRAY_NAMES` — a Node host's, a test's) or the desk's own canvas
-    const names = board === "walnut" ? (services.use(TRAY_NAMES) ?? nameRaster({ ...(nameFamily !== undefined ? { family: nameFamily } : {}), document: doc })) : undefined;
+    const names = woodBoard(board) ? (services.use(TRAY_NAMES) ?? nameRaster({ ...(nameFamily !== undefined ? { family: nameFamily } : {}), document: doc })) : undefined;
     const drawn = (e: Entity): number | undefined => builder.rankOf(e);   // `builder` is made just below; the word is only asked at a tick
     // THE REGISTERED WAKES (K7a): the kinds a wake named since their last tick
     const frame = ctx.frame;
@@ -1619,7 +1628,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
             },
           };
           renderBoundary = boundary;
-          const made = await Ground.create({ device: g.device, surface: surface(g.device, canvas), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds, marks: marksShaders(shaderText(MARKS_SHADER_FILES)), hold: holdShaders(shaderText(HOLD_SHADER_FILES)), tray: trayShaders(shaderText, { walnut: board === "walnut" }), boundary, ...(events.onError !== undefined ? { onError: events.onError } : {}) });
+          const made = await Ground.create({ device: g.device, surface: surface(g.device, canvas), mat: matShaders(shaderText(MAT_SHADER_FILES)), kinds, marks: marksShaders(shaderText(MARKS_SHADER_FILES)), hold: holdShaders(shaderText(HOLD_SHADER_FILES)), tray: trayShaders(shaderText, { walnut: woodBoard(board) }), boundary, ...(events.onError !== undefined ? { onError: events.onError } : {}) });
           if (disposed || ended) { made.dispose(); return; }
           boot.compiled = performance.now() - mountedAt;
           made.mat.setNoise(blueNoise());   // the desk's own noise; the plates are the app's (`setPlate`)

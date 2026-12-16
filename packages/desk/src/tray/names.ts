@@ -8,8 +8,8 @@
 // module.
 
 import { serviceKey } from "../kit/services";
-import { type RGB, rgb, WALNUT } from "../theme";
-import { DRAWER } from "./drawer";
+import { type RGB, rgb, TEAK, WALNUT } from "../theme";
+import { DRAWER, type WoodBoard } from "./drawer";
 import { DRILL } from "./lattice";
 import { WALNUT_LOOK } from "./wood";
 
@@ -21,7 +21,23 @@ import { WALNUT_LOOK } from "./wood";
 export const NAME = { weight: 600, size: 10.5, tracking: 0.25, box: 12, below: 0.45, drop: 0.5, air: 2 } as const;
 
 /** The carved look (theme.ts `WALNUT`): the fill's bytes (sRGB 0…1) and its share of the cover, the cut's depth, the walls' relief. */
-export const NAME_LOOK = { ink: rgb(WALNUT.ink.css), cover: WALNUT.cover, cut: WALNUT.cut, relief: WALNUT.relief } as const;
+export const NAME_LOOK: NameLook = { ink: rgb(WALNUT.ink.css), cover: WALNUT.cover, cut: WALNUT.cut, relief: WALNUT.relief };
+
+/** A carved look (I64, I66): the fill's bytes (sRGB 0…1) and its share of the cover, the cut's depth, the walls' relief. */
+export interface NameLook {
+  readonly ink: RGB;
+  readonly cover: number;
+  readonly cut: number;
+  readonly relief: number;
+}
+
+/** The carved look on the teak (theme.ts `TEAK`, petition I66): its near-white fill, its shallower cut. */
+export const TEAK_NAME_LOOK: NameLook = { ink: rgb(TEAK.ink.css), cover: TEAK.cover, cut: TEAK.cut, relief: TEAK.relief };
+
+/** The carved look of a wood board by its name (I64, I66). */
+export function nameLook(board: WoodBoard): NameLook {
+  return board === "teak" ? TEAK_NAME_LOOK : NAME_LOOK;
+}
 
 /** The CSS font a name is cut in, at `ratio` texels a CSS px: the host's `family` at the names' weight and size. */
 export function nameFont(family: string, ratio = 1): string {
@@ -154,7 +170,7 @@ export function clearKeepOut(rects: readonly KeepOut[], at: { readonly x: number
  * cut's depth — then filled at the cover's share, the fill taking the grain's tone a little (its share of the wood's own over the
  * earlywood). On a flat floor (the inside of a letter) lit by the lamp it is drawn at exactly these bytes by day.
  */
-export function carvedAt(wood: RGB, cover: number, look: typeof NAME_LOOK = NAME_LOOK, early: RGB = WALNUT_LOOK.early): RGB {
+export function carvedAt(wood: RGB, cover: number, look: NameLook = NAME_LOOK, early: RGB = WALNUT_LOOK.early): RGB {
   const out = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const alb = (wood[i] as number) * (1 - look.cut * cover);

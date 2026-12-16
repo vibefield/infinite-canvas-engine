@@ -8,7 +8,7 @@
 
 import type { TrayScreenFrame } from "@ice/core";
 import { settled, spring } from "../kit/springs";
-import { band, bleeds, DRAWER, drawerLay, drawerRect, scrollRange, shapeOf, slideEase, type TrayOptions } from "./drawer";
+import { band, bleeds, DRAWER, drawerLay, drawerRect, planked, scrollRange, shapeOf, slideEase, type TrayOptions, woodBoard } from "./drawer";
 import type { KeepOut } from "./names";
 import type { TrayFrameInputs } from "./pass";
 
@@ -76,7 +76,8 @@ const EPS = 1e-4;
 export function createTrayFlux(opts: TrayOptions = {}): TrayFlux {
   const foot = opts.foot ?? 0;
   const footFade = opts.footFade ?? DRAWER.fade;
-  const walnut = opts.board === "walnut";
+  const wood = woodBoard(opts.board) ? opts.board : null;
+  const plank = planked(opts);
   const bleed = bleeds(opts);
   const edge = shapeOf(opts).edge;
   let facts: TrayFacts | null = null;
@@ -146,7 +147,7 @@ export function createTrayFlux(opts: TrayOptions = {}): TrayFlux {
       // `foot` (I21): a host's inset at the bottom edge, the same there — both laws take the face less it;
       // `lay` (I64): edge to edge, the band the specimens hang across — the middle, where a floating board lays them
       drawn = { x: rect.x, y: rect.y, w: rect.w, h: rect.h, p: pp, max: scrollRange(vw, vh, f.bottom ?? 0, foot), pitch: DRAWER.pitch, scroll: f.scroll + pb, face: rect.h, head: edge + DRAWER.header, ...(foot > 0 ? { foot } : {}), ...(bleed ? { lay: drawerLay(vw, vh) } : {}) };
-      return { p: pp, scroll: f.scroll + pb, ...(foot > 0 ? { foot, footFade } : {}), ...(walnut ? { board: "walnut" as const } : {}), ...(bleed ? { bleed: true } : {}), ...(walnut && cleared.length > 0 ? { clear: cleared } : {}) };
+      return { p: pp, scroll: f.scroll + pb, ...(foot > 0 ? { foot, footFade } : {}), ...(wood !== null ? { board: wood } : {}), ...(bleed ? { bleed: true } : {}), ...(plank ? { plank: true } : {}), ...(wood !== null && cleared.length > 0 ? { clear: cleared } : {}) };
     },
 
     live: () => moving && pinned === null,

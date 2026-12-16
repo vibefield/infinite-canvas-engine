@@ -59,7 +59,7 @@ import { LAYER_IDLE_MS } from "../kit/layer";
 import { DEFAULT_GRID, type GridConfig } from "../mat/grid";
 import { type GroundTheme, kindPalette, type Palette } from "../theme";
 import { objectKindOf } from "../object";
-import { bleeds, drawerLay, drawerRect, shapeOf, type TrayOptions } from "../tray/drawer";
+import { bleeds, drawerLay, drawerRect, shapeOf, type TrayOptions, woodBoard } from "../tray/drawer";
 import type { NameRaster } from "../tray/names";
 import { createTrayFlux, type TrayFlux } from "../tray/flux";
 import { type CarryGhost, type CarrySpecimen, createTrayCarry, type TrayCarry } from "../tray/carry";
@@ -385,11 +385,11 @@ export function createDeskReflector(opts: DeskReflectorOptions): DeskReflector {
           for (const q of specimens) if (q.local !== undefined) faced.set(q.key, { kind: q.kind.name, local: q.local as KindLocal });
           // the drawer as the flux drew it — the walnut's shape (I64), and edge to edge the lay's band the specimens hang across
           const bleed = bleeds(trayed);
-          const drawn = { rect: drawerRect(vp.w, vp.h, trayed.p, bleed), scroll: trayed.scroll, ...(trayed.foot !== undefined ? { foot: trayed.foot } : {}), ...(trayed.board === "walnut" ? { shape: shapeOf(trayed) } : {}), ...(bleed ? { lay: drawerLay(vp.w, vp.h) } : {}) };
+          const drawn = { rect: drawerRect(vp.w, vp.h, trayed.p, bleed), scroll: trayed.scroll, ...(trayed.foot !== undefined ? { foot: trayed.foot } : {}), ...(woodBoard(trayed.board) ? { shape: shapeOf(trayed) } : {}), ...(bleed ? { lay: drawerLay(vp.w, vp.h) } : {}) };
           drawnSpecimens = specimenFrames(specimens, drawn, { view: { width: vp.w, height: vp.h, dpr }, theme, grid, looks, lift: (t) => tray.lift(t), ...(faults !== undefined ? { faults } : {}) });
           trayed = { ...trayed, specimens: drawnSpecimens };
           // the walnut's carved names (I64-c): every hung label cut at the frame's ratio — one atlas while they stand, the pass places each
-          if (trayed.board === "walnut" && opts.names !== undefined) {
+          if (woodBoard(trayed.board) && opts.names !== undefined) {
             const atlas = opts.names.atlas([...new Set(specimens.map((q) => q.label).filter((l) => l !== ""))].sort(), dpr);
             if (atlas !== null) trayed = { ...trayed, names: atlas };
           }
