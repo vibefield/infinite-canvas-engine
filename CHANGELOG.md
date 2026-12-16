@@ -6,6 +6,46 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
+**The pegboard in teak, its header a plank (petition I66).** A second wood for the drawer's board, `board: "teak"` — light
+honey teak, matte, its grain rough and its own (each ring a thin line at its own place across the ring, broken along the
+grain, wandering in long arcs, fine fibres among the lines) — and, on either wood, `plank: true`: the header laid as a plank
+over the board, still while the board scrolls under it, what scrolls up sliding under its edge, its seam shown only once the
+board is scrolled. By addition: the walnut and its veil draw as they did, and the hardboard's program is untouched.
+
+### Added
+
+<!-- petition I66 — the pegboard in teak, its header a plank: a second wood, and a wood board's header laid over it (2026-12-16; VibeField) -->
+- **THE TEAK BOARD — `deskLayer({ tray: { board: "teak" } })` (`@vibecook/ice/desk`)** (petition I66). The wood board's
+  second look, light honey teak, matte, its grain rough: earlywood `#CD864A`; its rings 9 apart, each drawn as a thin LINE of
+  its own in latewood `#A65F2B` (at 0.9) — placed unevenly across its ring, so the grain has no period, its strength 0.2 +
+  0.8 h² and broken along the grain (0.6, on cells 100 long) — the grain wandering in long slow arcs (3.4 rings), fine fibres
+  among the lines (pores `#7A4521` at 0.3, 12 long and 1 high), streaks at 0.09, its tone in broad bands at 0.1; its holes'
+  floors darker on the light wood (0.2 in shade, 0.34 lit), so each reads as a hole; its names carved 0.12 deep and filled
+  near white (`#FDF8EE` at 0.96). Its pattern measured off the petition's reference: along the grain its detail's correlation
+  0.81 at 8 px and 0.29 at 64 (the teak's 0.91 and 0.28), across it no period (none), its angle p50 1.4° and p98 5.5° (1.5°
+  and 4.8°). Drawn by the walnut's own program from its block's bytes — a second arm of `wood_albedo`, taken where the block
+  carries a grain of its own (`WoodUniforms.grain`, `.grain2`, `.grain3`) — and `bleed`, `nameFont`, `tray.clear` and the
+  walnut's every door take it as they take the walnut. `TEAK` (theme; its `grain` the teak's own), `TEAK_LOOK`,
+  `woodLook(board)`, `WoodGrain`, `WoodBandSpec`, `woodBands(ring, pitch, own?)`, `TEAK_NAME_LOOK`, `nameLook(board)`,
+  `NameLook`; `WoodLook` carries its drill's `floor` and `wall` (the walnut's are `DRILL`'s) and its `grain` (the walnut's
+  `null`); `woodBoard(board)`, `TrayBoard`, `WoodBoard`. A board that is none of `"hardboard"`, `"walnut"` or `"teak"` is
+  refused at the mount naming the three. `packages/desk/test/tray-teak.test.ts`; Dawn: `tray-teak.dawn.test.ts`.
+- **THE PLANK — `tray: { board: "teak" | "walnut", plank: true }`** (petition I66): a wood board's header laid as a PLANK of
+  the same wood OVER the board — from the board's top edge to the header's foot, STILL while the board scrolls under it, its
+  wood the board's own as the board lies unscrolled — its lower edge an eased quarter-round 1.5 wide turned from the lamp,
+  and under it its SHADOW on the board and on whatever hangs there: black at 0.25 at its line and gone 11 under it, with a
+  contact line 0.12 more gone in 1.5. At rest it shows NO SEAM: the plank is the board's own wood there, and its edge and
+  shadow come in over the board's first 12 px of scroll. What scrolls up slides under the plank whole, where the veil faded
+  it into the board; the host's `foot` keeps its own fade. Under a plank the first drilled row is the least whose chamfer
+  clears its line by the drill's air. In the veil's own quad and pipeline (`wood.wgsl` `wood_plank`; `WoodUniforms.plank`,
+  `.plank2`). `PLANK`, `planked(opts)`, `plankSeam(scroll)`, `plankShadow(d, seam)` (its CPU twin), `contentShown(…, plank)`.
+  A plank on the hardboard, or one that is not a boolean, is refused at the mount by its name.
+  `packages/desk/test/tray-teak.test.ts`; Dawn: `tray-plank.dawn.test.ts`.
+
+Nothing changes for a desk that asks for neither: the walnut and its veil draw as they did (the walnut's arm of `wood_albedo`
+is its own, verbatim; its CPU twin's colour is the same double at 463,320 points), and the hardboard's program, its blocks,
+its anchor and every golden are what they were.
+
 ## [0.26.0] — 2026-12-16
 
 **A moving host mark no longer redraws the whole desk (petition I63-d), released on `latest`.** While only a host's pass is

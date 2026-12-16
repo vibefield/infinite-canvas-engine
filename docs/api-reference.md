@@ -665,18 +665,24 @@ draws the cone and a night's `contrast` and `fromDay` are not applied; the mat w
 live), `deskLayer` takes the numbers a host's own chrome sets, read at the mount, each the desk's own when absent: **`hold: { top?,
 band?, travelMs? }`** — the held object's reading fit keeps `top` CSS px under the view's top (56; a phone keeps its 60) and `band`
 above its foot (72), and the held bar travels `travelMs` (M1; 340) — the bar being the host's, the selection's anchor carries it
-(`anchor().held.travelMs`, present only when set; `<SelectionMenu>` follows it); **`tray: { foot?, footFade?, board?, bleed?, nameFont? }`** — the pegboard's laid content
+(`anchor().held.travelMs`, present only when set; `<SelectionMenu>` follows it); **`tray: { foot?, footFade?, board?, bleed?, nameFont?, plank? }`** — the pegboard's laid content
 ends `foot` CSS px above the board's bottom edge (0), the header's mirror: the face's clip and the tags end there, the veil lays the
 plain board over the foot and feathers it, the scroll's range grows by it so the last line is still reached, and core never hovers or
 takes a specimen there (the pose seam's `TrayScreenFrame.foot`); the board runs to its edge. `footFade` sets the fade above this inset
-(default 32 CSS px, 0 for a hard edge) independently of the header. `board` (petition I64): `"hardboard"` (the default) or `"walnut"`
-— oiled walnut, its eased 2 px edge, round holes drilled blind on a square pitch centred on the board, every specimen's name carved
-into the wood and filled (no tape; no hole within 7.2 px of a name), a program of its own made at the mount (`trayShaders(text,
-{ walnut: true })`). With the walnut: `bleed: true` runs the board edge to edge — the view's width, square at the top, its holes off
-both sides, its own shadows — while the specimens hang in the middle (the lay's band, `drawerLay`; `anchor().drawer.lay`); and
-`nameFont`, the CSS family the names are cut in (600 10.5 px, tracked 0.25; the desk's `nameRaster` waits for the face to load; a
-host may lend its own raster as `TRAY_NAMES`). A malformed number, an unknown board, a bleed or a `nameFont` without the walnut, or a
-`nameFont` that is not a family throws at the mount, by its name.
+(default 32 CSS px, 0 for a hard edge) independently of the header. `board` (petitions I64, I66): `"hardboard"` (the default),
+`"walnut"` or `"teak"` — the WOOD boards: oiled walnut (I64), or light honey teak with a rough grain of its own (I66: each ring a
+thin line at its own place across the ring, broken along the grain, the grain wandering in long arcs, fine fibres among the lines;
+`TEAK`, `TEAK.grain`), each with its eased 2 px edge, round holes drilled blind on a square pitch centred on the board, every
+specimen's name carved into the wood and filled (no tape; no hole within 7.2 px of a name), drawn by one program of its own made at
+the mount (`trayShaders(text, { walnut: true })`). With a wood board: `bleed: true` runs the board edge to edge — the view's width,
+square at the top, its holes off both sides, its own shadows — while the specimens hang in the middle (the lay's band, `drawerLay`;
+`anchor().drawer.lay`); `nameFont`, the CSS family the names are cut in (600 10.5 px, tracked 0.25; the desk's `nameRaster` waits
+for the face to load; a host may lend its own raster as `TRAY_NAMES`); and `plank: true` (petition I66) lays the header as a PLANK of
+the same wood over the board — its wood the board's own as the board lies unscrolled, STILL while the board scrolls under it, what
+scrolls up sliding under its lower edge whole, which casts its shadow on the board and on whatever hangs there (`PLANK`; without it
+the veil fades the content into the board, as before) — and shows no seam at rest: its edge and its shadow come in over the board's
+first 12 px of scroll (`plankSeam`). A malformed number, an unknown board, a bleed, a `nameFont` or a plank without a wood board, a
+plank that is not a boolean, or a `nameFont` that is not a family throws at the mount, by its name.
 Tray specimens retain their entry's `hang` metadata for layout, but the renderer draws only the objects and their labels: no hooks,
 clips, shelves, rails, or mounting shadows.
 And **`cursors?: boolean`** (petition I26; `true` when absent) — a host that draws the room's people itself (VibeField, each by face,
