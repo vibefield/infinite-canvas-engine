@@ -45,7 +45,7 @@ import type { RecordStoreStats } from "../engine/records";
 import { HOLD, type HoldOptions, type HoldReserves } from "../hold/pose";
 import { createHeldFold } from "../hold/told";
 import { HOLD_SHADER_FILES, holdShaders } from "../hold/shaders";
-import { type CaretAnchor, caretAnchor, heldSlots, type SelectionAnchor, type WordsAnchor, withKindActs, wordsAnchor } from "../compose/marks";
+import { type CaretAnchor, caretAnchor, heldSlots, type SelectionAnchor, type WordsAnchor, swatched, withKindActs, wordsAnchor } from "../compose/marks";
 import { createPickSource } from "../compose/pick";
 import { createDeskReflector, type DeskReflector, type DeskReflectorStats, type DeskWakes, looksOf } from "../compose/reflector";
 import { acquire, adopt, type Gpu, type GpuOptions } from "../engine/device";
@@ -67,7 +67,7 @@ import { BLOB_STORE, type BlobStore, PICTURE_DECODER } from "../kit/blobs";
 import { createServices, type Lent, service } from "../kit/services";
 import { nameRaster } from "./names";
 import { decodePicture } from "./picture";
-import { NO_DOCS, type TypingDocs } from "../docs";
+import { NO_DOCS, type TypingDocs, writable } from "../docs";
 import { TEXT_RASTER, type TextRaster } from "../kit/raster";
 import { HAND_FACES, type HandFaces } from "../kit/hand-faces";
 import type { DeskEditor, RangeBox, TextPart } from "../kit/editor";
@@ -580,6 +580,14 @@ export interface DeskLayerHandle {
   pinFlux(entity: Entity, targets: Partial<Pick<ObjectFlux, "lift" | "hover">> | undefined): void;
   /** Every flux pin lifted. */
   clearFlux(): void;
+  /**
+   * TRY ON (petition I68 — a person points at a setting, and the object shows it before they choose): `entities` drawn as if their props
+   * read `props` (an act's choice says them: `ActChoice.tries.props`, petition I67), on the desk and in hand alike, until the next call;
+   * `null` takes it off. Drawing alone: nothing is written to the world or the document, no undo step, nothing a peer sees, and no menu,
+   * act or host's read of the object says it — the anchor's acts mark the choice the object is ON. One try stands at a time; an object
+   * that goes takes its own off. Names the object's type does not declare, and values of another kind than the prop's, are passed over.
+   */
+  tryOn(entities: readonly Entity[], props: Readonly<Record<string, unknown>> | null): void;
   /** Live insides on or off (the oracle's `portals: false` — every face draws its far LOD alone). */
   setPortals(on: boolean): void;
   /**
@@ -721,6 +729,13 @@ function tellAwake(kind: string): void {
  * host's reads decide when a kind goes, and would retire every such kind with its object in hand; and neither call draws the desk.
  */
 const toldAnchor = new Set<string>();
+/** …and its `choiceSwatches` (petition I67): the acts' choices keep what the acts said; said once a page. */
+function tellChoiceSwatches(kind: string, err: unknown): void {
+  const key = `choiceSwatches ${kind}`;
+  if (toldAnchor.has(key)) return;
+  toldAnchor.add(key);
+  console.error(`[ice] desk: the kind "${kind}"'s \`choiceSwatches\` threw — its acts' choices stand as the acts said them (petition I67); said once a page`, err);
+}
 function tellAnchor(kind: string, call: "readout" | "swatches", err: unknown): void {
   const key = `${call} ${kind}`;
   if (toldAnchor.has(key)) return;
@@ -1126,7 +1141,18 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     // is and said once — the tool as declared
     const toolStateOf = (kind: ObjectKind | undefined, tool: HeldToolDef, e: Entity): HeldToolState | undefined => {
       if (kind === undefined || tool.state === undefined) return undefined;
-      return readHeldToolState(tool, { world, entity: e, props: () => propsOf(e), local: locals.get(kind.name) }, (err) => { tellToolState(kind.name, tool.id, err); });
+      return readHeldToolState(tool, { world, entity: e, props: () => propsOf(e), local: locals.get(kind.name), history: historyNow() }, (err) => { tellToolState(kind.name, tool.id, err); });
+    };
+    /** Whether the document has a step to undo, and one to redo, now (petition I67): the store's word behind the writer's gate. */
+    const historyNow = (): { readonly undo: boolean; readonly redo: boolean } => {
+      const s = writable(docs);
+      return { undo: s?.store.canUndo() === true, redo: s?.store.canRedo() === true };
+    };
+    /** The colours a kind's look names for its acts' choices (petition I67 — `choiceSwatches`), caught as its slots' swatches are. */
+    const choiceColoursOf = (kind: ObjectKind | undefined): Readonly<Record<string, string>> => {
+      if (kind?.choiceSwatches === undefined) return {};
+      try { return kind.choiceSwatches(compose.look(kind.name), { ground: grid.mat.ground }); }
+      catch (err) { tellChoiceSwatches(kind.name, err); return {}; }
     };
     // the selection menu's source: the anchor published whenever a frame moved it — the marks' word, and the hand's (D4b: with an
     // object in hand the menu travels to the foot and becomes the held bar; it hides while the object flies home). D3t-a: the kind's
@@ -1149,13 +1175,13 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       return {
         state: (act: MenuActionDef): MenuActionState | undefined => readMenuActionState(act, ctx, (err) => { tellMenuState(name, act.id, err); }),
         // …and its choices now (I62), read over the same objects with the same desk state; a throw is said once — one op
-        choices: (act: MenuActionDef) => readActChoices(act, ctx, (err) => { tellChoices(name, act.id, err); }),
+        choices: (act: MenuActionDef) => swatched(act.id, readActChoices(act, ctx, (err) => { tellChoices(name, act.id, err); }), choiceColoursOf(kind)),
       };
     };
     // …and a held tool's choices now (I62), read as its state is (I49): off the object's props and the kind's desk state
     const toolChoicesOf = (kind: ObjectKind | undefined, tool: HeldToolDef, e: Entity) => {
       if (kind === undefined || tool.choices === undefined) return undefined;
-      return readActChoices(tool, { world, entity: e, props: () => propsOf(e), local: locals.get(kind.name) }, (err) => { tellChoices(kind.name, tool.id, err); });
+      return swatched(tool.id, readActChoices(tool, { world, entity: e, props: () => propsOf(e), local: locals.get(kind.name), history: historyNow() }, (err) => { tellChoices(kind.name, tool.id, err); }), choiceColoursOf(kind));
     };
     /** The ONE editor, once it is made (below, after the drivers): until then there are no words. */
     const editorRef: { current?: DeskEditor } = {};
@@ -1762,6 +1788,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       },
       pinFlux(entity, targets) { builder.pinFlux(entity, targets); compose.wake("pin"); },
       clearFlux() { builder.clearFlux(); compose.wake("pin"); },
+      tryOn(entities, props) { builder.tryOn(entities, props ?? undefined); compose.wake("pin"); },
       pinHold: (pin) => compose.pinBuild({ hold: pin }),
       hand: () => builder.hand(),
       setPortals: (on) => compose.pinBuild({ portals: on }),

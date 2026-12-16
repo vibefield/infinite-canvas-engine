@@ -16,7 +16,7 @@
 // id). ⌘ or Ctrl, as the keymap's `mod` reads them. Highlight's key (and its press without a choice) takes the highlighter LAST CHOSEN
 // on this desk in this visit — yellow at first — and lifts it where every letter carries one.
 
-import type { ActChoice, Entity, HeldGlyph, MenuActionApi, MenuActionDef, MenuActionStateContext, World } from "@ice/core";
+import { type ActChoice, type Component, type Entity, type HeldGlyph, type MenuActionApi, type MenuActionDef, type MenuActionStateContext, PrefabId, type World, widgetTypeFor } from "@ice/core";
 import { encodeMarks, highlightOf, type InkChange, type InkValue, inkOf, mark, penOf, strikeOf, underlineOf } from "./ink";
 import { INK_FIELDS, type InkField, inkTypingOn } from "./ink-typing";
 import { HIGHLIGHTERS, type HighlighterName, PENS, type PenName } from "./text";
@@ -57,6 +57,57 @@ export function inkKeyOf(ev: InkKeyPress): InkKeyed | undefined {
 
 /** The highlighter last chosen on each desk (its world) in this visit — the key's, yellow (the first) until one is. */
 const LAST_HIGHLIGHTER = new WeakMap<World, HighlighterName>();
+
+/** The sheet's own pen's act (petition I67 — `sheetPenAct`). */
+export const SHEET_PEN_ACT = "pen" as const;
+
+/**
+ * THE SHEET'S OWN PEN (petition I67): an act on the selected OBJECTS, beside the words' — the pen every letter with no pen of its own is
+ * written in, one of the desk's four, the one they all have marked, taken for every selected sheet in ONE step. `prop` names the object's
+ * pen prop ("pen"). Its choices' colours are the kind's (`ObjectKind.choiceSwatches`, `pen.<name>` — `inkChoiceColours`) or the caller's
+ * (`colour`, asked by role as `inkActs`' is).
+ */
+export function sheetPenAct(opts: { readonly prop?: string; readonly label?: string; readonly colour?: (role: string) => string | undefined } = {}): MenuActionDef {
+  const prop = opts.prop ?? "pen";
+  return {
+    id: SHEET_PEN_ACT,
+    label: opts.label ?? "Pen",
+    glyph: "pen",
+    choices: (ctx): ActChoice[] => {
+      const now = shared(ctx.entities.map((e) => ctx.props(e)[prop]));
+      return PENS.map((name) => {
+        const css = opts.colour?.(`pen.${name}`);
+        return { id: name, label: `${titled(name)} pen`, ...(css === undefined ? {} : { swatch: css }), tries: { props: { [prop]: name } }, ...(name === now ? { current: true } : {}) };
+      });
+    },
+    // a key's press (no choice) chooses nothing; a sheet already in that pen is left as it is
+    run: (api, taken) => {
+      if (taken === undefined) return;
+      const others = api.entities.filter((e) => api.props(e)[prop] !== taken.id);
+      if (others.length === 1 && others[0] !== undefined) { api.setProps(others[0], { [prop]: taken.id }); return; }
+      if (others.length > 1) api.transact((tx) => { for (const e of others) { const cell = propCell(api.world, e, prop); if (cell !== undefined) tx.edit(e).set(cell, { ...(api.world.get(e, cell) as Record<string, unknown>), [prop]: taken.id }); } });
+    },
+  };
+}
+
+/** The cell one prop of an object lives in (its type's group), or undefined: no such type or prop here. */
+function propCell(world: World, e: Entity, prop: string): Component | undefined {
+  const id = world.get(e, PrefabId)?.id;
+  const type = typeof id === "string" ? widgetTypeFor(world, id) : undefined;
+  const group = type?.propToGroup[prop];
+  return group === undefined ? undefined : type?.groups.find((g) => g.name === group)?.component;
+}
+
+/**
+ * The colours the ink's choices show (petition I67), from a host's palette of pens and highlighters: the sheet's pen and the words' pens by
+ * name, the words' highlighters — what a kind's `choiceSwatches` answers. A name the palette lacks is left out.
+ */
+export function inkChoiceColours(palette: { readonly pens?: Readonly<Record<string, { readonly css: string }>>; readonly highlighters?: Readonly<Record<string, { readonly css: string }>> }): Readonly<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const name of PENS) { const css = palette.pens?.[name]?.css; if (css !== undefined) { out[`${SHEET_PEN_ACT}.${name}`] = css; out[`${INK_ACTS.pen}.${name}`] = css; } }
+  for (const name of HIGHLIGHTERS) { const css = palette.highlighters?.[name]?.css; if (css !== undefined) out[`${INK_ACTS.highlight}.${name}`] = css; }
+  return out;
+}
 
 export interface InkActsOptions {
   /** The fields the words may take — an act each, Clear with any (`INK_FIELDS` by default). Give the part (`inkPart`) the same. */

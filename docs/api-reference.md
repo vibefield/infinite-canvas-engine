@@ -848,6 +848,22 @@ engine names a kind:
   hands it to `run(api, taken)`; otherwise nothing runs. Run with no choice, the act does its
   plain op. The React menu lists a choice act's choices when it is pressed (the current one checked, a rule where the group changes)
   and takes a choice with its fields' values as they stand; it draws no fields — a host that draws its own bar does.
+- **What a bar shows of a choice, and a switch in hand** (petition I67 — a host that stands an act's settings side by side on its bar):
+  a choice may carry its own DRAWING (`glyph?: HeldGlyph`, beside its `swatch`), the word on the button that takes it with its fields'
+  values (`verb?` — "Create"), and what the object WOULD BE under it (`tries?: ActChoiceTries`: `props`, plain values by name, and
+  `size`, world units); each is kept when it is one, else dropped alone. A `swatch` is what a host paints a dot with: a CSS colour, or a
+  gradient of a few stops, at most 240 characters. `HeldToolState.pressed` (on `HeldSlot.pressed`) says an action is a SWITCH, on or off,
+  as a menu act's toggle has since I60; and a held tool's `state` reads the document's `history` (`{ undo, redo }`: whether there is a
+  step to take now), so an Undo with nothing to undo says it is disabled. `ObjectKind.choiceSwatches?(look, { ground })` names the colours
+  of its acts' choices off its look, by `<act>.<choice>`: the desk fills a choice's `swatch` from it where the act says none
+  (`swatched`), for the selection's acts, the words' and the held tools' — an act is declared once with its type and knows no theme.
+  The reference objects use them: the note's own pen (`sheetPenAct()`, the kit's, on any object with a pen prop; `inkChoiceColours`
+  its colours and the words'), the mini mat's vinyl (a choice of the three; its key still steps it), the whiteboard's wipe on the desk
+  and, in hand, its tip (a choice) and its wipe as slots.
+- **An object tried on** (petition I68): `handle.tryOn(entities, props | null)` draws them as if their props read `props` — a choice's
+  `tries.props`, while the person points at it — on the desk and in hand, until the next call; `null` takes it off. Drawing alone: no
+  write, no undo step, nothing a peer sees, and the anchor's acts go on marking the choice the object is ON. Names the type does not
+  declare, and values of another kind than the prop's, are passed over; an object that goes takes its own off.
 - **Tray entries and their chips** (design-017 §8, design-018 §6): `defineObject({ tray: { label, hang, category?, … } })` hangs a
   kind on the pegboard, and its `category` is its chip on the tray's bar — a plugin's string is its own chip, or joins a built-in's
   (`paper`, `surfaces`) or the example clock's (`things`) by naming it; none, and it is laid under All alone. The chips list what

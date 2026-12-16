@@ -32,7 +32,7 @@ import type { LendHost, Lent, ServiceKey, Services } from "../kit/services";
 import type { Rect } from "../kit/nav";
 import type { GridConfig, View } from "../kit/view";
 import type { MarkFrame } from "../marks/layout";
-import type { GroundTheme, KindPalette, ThemeName } from "../theme";
+import type { GroundTheme, KindPalette, RGB, ThemeName } from "../theme";
 
 /**
  * What the builder hands a CONTAINER kind's `record` about its inside (D2b): the bounds of the
@@ -458,6 +458,13 @@ export interface ObjectKind<G = unknown, R = unknown, L = unknown> extends KindP
    * the mat's own).
    */
   theme?(palette: KindPalette, name: ThemeName): L;
+  /**
+   * The colours its acts' CHOICES show (petition I67 — a mini mat's vinyls, a note's pens): CSS by `<act>.<choice>` ("vinyl.slate"), off
+   * the kind's look and the mat's own ground. An act is declared once with its type and knows no theme, so the desk fills a choice's
+   * `swatch` from here where the act says none, for the selection's acts, the words' and the held tools' alike. Read with the anchor; one
+   * that throws leaves the choices as the act said them, said once, never a strike.
+   */
+  choiceSwatches?(look: L, desk: { readonly ground: RGB }): Readonly<Record<string, string>>;
   /** The kind's own state on one desk (`ctx.local`) — made by the host once per desk; absent = none (D2c). */
   local?(host: KindHost): KindLocal;
   /** The kind's OPENING (design-015 §8, D4b): what picking it up means. Absent = the object never opens (`ops.open` refuses it). */

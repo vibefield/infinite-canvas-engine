@@ -18,7 +18,7 @@ import { paperKind } from "./kind";
 import { CONTAINABLE, DESK_OBJECT, type KindDriver, defineObject, PINNABLE } from "@ice/desk";
 import type { Writing } from "./writing";
 import { PAPER } from "./theme";
-import { INK_FIELDS, inkActs, PENS } from "@ice/desk/kit";
+import { INK_FIELDS, inkActs, PENS, sheetPenAct } from "@ice/desk/kit";
 import { createNoteTyping, type NoteTyping } from "./typing";
 import { createNoteBody, type NoteBody } from "./host/body";
 
@@ -54,7 +54,9 @@ export const Note = defineObject({
   interaction: { selectable: true, movable: true, resizable: false, snap: "both" },
   // the WORDS acts (petition I60 — the kit's `inkActs`): offered over the words selected while the note is written (`SelectionAnchor.words`),
   // each found its note's live typing through the world (`inkTypingOn` — paper/typing.ts registers it) and lands it before it marks
-  menu: inkActs({ marks: NOTE_MARKS }),
+  // …and, on the selection itself, the note's own PEN (petition I67 — the kit's `sheetPenAct`): what every letter with no pen of its own
+  // is written in, one of the desk's four
+  menu: [sheetPenAct(), ...inkActs({ marks: NOTE_MARKS })],
   // what it provides is what places it (K8a): on the desk, into a mini mat, onto a calendar's day — as a plugin kind's would
   provides: [NOTE_TYPE, DESK_OBJECT, CONTAINABLE, PINNABLE],
   // TYPING IS A GESTURE (design-015 §6.1; D2c): the note's driver is its typing session — the world half its body's lease on the

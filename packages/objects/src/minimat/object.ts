@@ -18,10 +18,10 @@ export type VinylName = (typeof VINYLS)[number];
 /** The mini mat's durable type id. */
 export const MINIMAT_TYPE = "desk.minimat";
 
-/** Its selection-menu act's id (K8a): the vinyl cycles — an app's key (`t`) runs it through `ops.runMenuAction`. */
+/** Its selection-menu act's id (K8a): the vinyl, one of three — an app's key (`t`) runs it through `ops.runMenuAction` and steps it. */
 export const VINYL_ACT = "vinyl";
-/** The act's glyph, the mat's own drawing in the bar's 24-unit box: a vinyl sample — a swatch with two strokes of its grain. */
-const VINYL_GLYPH = "M6.5 5h11A1.5 1.5 0 0 1 19 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5v-11A1.5 1.5 0 0 1 6.5 5ZM5 13l8-8M11 19l8-8";
+/** A name as a label: its first letter raised. */
+const titled = (name: string): string => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 
 export const MiniMat = defineObject({
   type: MINIMAT_TYPE,
@@ -35,11 +35,19 @@ export const MiniMat = defineObject({
   // on the pegboard tray (design-017 §8): a mini mat on a shelf
   tray: { label: "Mini mat", category: "surfaces", order: 0, hang: { w: 213, h: 160, accessory: "shelf", pegs: [[-2, 0.5], [2, 0.5]] } },
   interaction: { selectable: true, movable: true, resizable: false, snap: "both" },
-  // its act in the selection menu (K8a — the kind's own, where the app's `t` key held it over the type name until then): the
-  // selected mini mats' vinyl cycles sage → slate → charcoal, each mat one undo step; the inside's mat is the same vinyl, so it follows
+  // its act in the selection menu (K8a — the kind's own, where the app's `t` key held it over the type name until then): the VINYL, a
+  // choice of the three since petition I67 — each in its own colour (kind.ts `choiceSwatches`), the one every selected mat has marked,
+  // taken for them all in one undo step — and run with none taken (the key) it steps sage → slate → charcoal, each mat one undo step;
+  // the inside's mat is the same vinyl, so it follows
   menu: [{
-    id: VINYL_ACT, label: "Change the vinyl", keys: "T", glyph: { path: VINYL_GLYPH },
-    run: (api) => {
+    id: VINYL_ACT, label: "Vinyl", keys: "T", glyph: "vinyl",
+    choices: (c) => VINYLS.map((name) => ({ id: name, label: `${titled(name)} vinyl`, tries: { props: { vinyl: name } }, ...(c.entities.length > 0 && c.entities.every((e) => c.props(e).vinyl === name) ? { current: true } : {}) })),
+    run: (api, taken) => {
+      if (taken !== undefined) {
+        const cell = MiniMat.propToGroup.vinyl === undefined ? undefined : MiniMat.groups.find((g) => g.name === MiniMat.propToGroup.vinyl)?.component;
+        if (cell !== undefined) api.transact((tx) => { for (const e of api.entities) tx.edit(e).set(cell, { ...(api.world.get(e, cell) as Record<string, unknown>), vinyl: taken.id }); });
+        return;
+      }
       for (const e of api.entities) {
         const cur = api.props(e).vinyl;
         const next = VINYLS[(VINYLS.indexOf(cur as VinylName) + 1) % VINYLS.length] ?? VINYLS[0];

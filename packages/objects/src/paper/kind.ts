@@ -21,7 +21,7 @@
 // is the fallback.
 
 import { type KindExtra, type KindPass, type KindProgram, type SlotContext, type Palette, type RGB, rgb, type ThemeName, type TokenRef, type KindHost, numberProp, type ObjectContext, type ObjectHit, type ObjectKind, type RungContext, stringProp } from "@ice/desk";
-import { type MatPass, type MarkFrame, type ChildShape, HAND_FACES, HIGHLIGHTERS, type HandLaw, type HandLayout, HAND, PAPER_FINISH, PENS, type ShaderText, TEXT_RASTER } from "@ice/desk/kit";
+import { type MatPass, type MarkFrame, type ChildShape, HAND_FACES, HIGHLIGHTERS, inkChoiceColours, type HandLaw, type HandLayout, HAND, PAPER_FINISH, PENS, type ShaderText, TEXT_RASTER } from "@ice/desk/kit";
 import type { PaperInstance, PaperMarkInks } from "./layout";
 import { DEFAULT_PAPER_LAW, type PaperGeometry, type PaperLaw, pickPaper, resolvePaper, tiltOf } from "./paper";
 import { PaperPass } from "./paper-pass";
@@ -89,6 +89,8 @@ export interface PaperLook {
   readonly pens: Readonly<Record<string, RGB>>;
   readonly highlighters?: Readonly<Record<string, RGB>>;
   readonly pencil?: RGB;
+  /** The colours its acts' choices show (petition I67), by `<act>.<choice>`: the sheet's pen, the words' pens and highlighters. */
+  readonly choices?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -231,8 +233,9 @@ export function paperKind(opts: PaperKindOptions = {}): ObjectKind<PaperGeometry
     theme(palette: Palette, _name: ThemeName): PaperLook {
       const p = palette as PaperPalette;
       const pencil = p.pencil ?? p.select;
-      return { papers: parse(p.papers), pens: parse(p.pens), highlighters: parse(p.highlighters), ...(pencil !== undefined ? { pencil: rgb(pencil.css) } : {}) };
+      return { papers: parse(p.papers), pens: parse(p.pens), highlighters: parse(p.highlighters), ...(pencil !== undefined ? { pencil: rgb(pencil.css) } : {}), choices: inkChoiceColours(p) };
     },
+    choiceSwatches: (look) => look.choices ?? {},
   };
 }
 

@@ -75,10 +75,17 @@ export interface MiniMatPalette extends Palette {
 /** The mini mat's look for a theme: its vinyls, parsed. */
 export interface MiniMatLook {
   readonly vinyls: Readonly<Record<string, RGB>>;
+  /** Each vinyl's colour as CSS, for the choice a menu shows (petition I67). */
+  readonly css: Readonly<Record<string, string>>;
 }
+
+/** A colour the desk holds as numbers, as CSS (the mat's ground, for the sage a host names no token for). */
+const cssOf = (c: RGB): string => `rgb(${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(" ")})`;
 
 /** The vinyl the desk's own mat is: the `vinyl` prop's value that means "the ground's colour". */
 export const SAGE = "sage";
+/** The vinyl act's id (object.ts `VINYL_ACT`, which imports this file): what its choices' colours are named by. */
+const VINYL_CHOICE = "vinyl";
 
 /** How far a mini mat's drawing reaches past its rect, world units: the slab's shadow swept from its top, its penumbra and contact term, the held scale. */
 export function miniMatReach(law: MiniMatLaw = DEFAULT_MINIMAT_LAW): number {
@@ -155,8 +162,11 @@ export function minimatKind(opts: MiniMatKindOptions = {}): ObjectKind<MiniMatGe
     frame: miniMatFrame,
     theme(palette: Palette, _name: ThemeName): MiniMatLook {
       const p = palette as MiniMatPalette;
-      return { vinyls: Object.fromEntries(Object.entries(p.vinyls ?? {}).map(([k, t]) => [k, rgb(t.css)])) };
+      const named = Object.entries(p.vinyls ?? {});
+      return { vinyls: Object.fromEntries(named.map(([k, t]) => [k, rgb(t.css)])), css: Object.fromEntries(named.map(([k, t]) => [k, t.css])) };
     },
+    // the vinyl act's colours (petition I67): the host's by name, the sage the mat's own ground
+    choiceSwatches: (look, desk) => ({ [`${VINYL_CHOICE}.${SAGE}`]: cssOf(desk.ground), ...Object.fromEntries(Object.entries(look.css).filter(([k]) => k !== SAGE).map(([k, css]) => [`${VINYL_CHOICE}.${k}`, css])) }),
   };
 }
 

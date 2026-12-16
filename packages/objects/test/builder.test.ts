@@ -41,6 +41,61 @@ function makeDesk() {
   return { ce, world: ce.world, step, builder, build, settle, note, mat, kinds, centres };
 }
 
+describe("the desk builder · an object TRIED ON (petition I68)", () => {
+  it("draws the named props over the object's own until it is taken off — nothing written, the world's props as they were, one try at a time", () => {
+    const { ce, world, step, builder, build, note, mat } = makeDesk();
+    const a = note(300, 250);
+    const m = mat(700, 400);
+    step(3);
+    const ink = (f: ReturnType<typeof build>) => (f.objects.find((o) => o.kind === "paper")?.record as PaperInstance).ink;
+    const ground = (f: ReturnType<typeof build>) => (f.objects.find((o) => o.kind === "minimat")?.record as MiniMatInstance).ground;
+    const own = ink(build());
+    const sage = ground(build());
+    expect(builder.changed()).toBe(false);
+    builder.tryOn([a], { pen: "red" });
+    expect(builder.changed()).toBe(true);   // the desk draws for it, though no fact moved
+    builder.tryOn([a], { pen: "red" });
+    const tried = ink(build());
+    expect(tried).not.toEqual(own);
+    expect((world.get(a, must(Note.groups.find((g) => g.name === "props")).component) as { pen: string }).pen).toBe("fountain");
+    expect(ce.docs.current()?.store.canUndo()).toBe(false);
+    // another object's try takes the first one off
+    builder.tryOn([m], { vinyl: "charcoal" });
+    const f = build();
+    expect(ink(f)).toEqual(own);
+    expect(ground(f)).not.toEqual(sage);
+    // a name its type does not declare, and a value of another kind, are passed over
+    builder.tryOn([a], { colour: "red", seed: "seven" });
+    expect(ink(build())).toEqual(own);
+    expect(ground(build())).toEqual(sage);
+    builder.tryOn([], undefined);
+    expect(ink(build())).toEqual(own);
+    expect(builder.changed()).toBe(false);
+  });
+
+  it("a write under the try stands when it is taken off, and an object that goes takes its try with it", () => {
+    const { ce, step, builder, build, note } = makeDesk();
+    const a = note(300, 250);
+    step(3);
+    const ink = () => (build().objects.find((o) => o.kind === "paper")?.record as PaperInstance | undefined)?.ink;
+    const own = ink();
+    builder.tryOn([a], { pen: "red" });
+    const red = ink();
+    ce.ops.setWidgetProps(a, { pen: "red" });
+    step();
+    builder.tryOn([], undefined);
+    expect(ink()).toEqual(red);
+    expect(red).not.toEqual(own);
+    builder.tryOn([a], { pen: "ball" });
+    ce.ops.setSelection([a], "replace");
+    ce.ops.deleteSelection();
+    step();
+    build();
+    builder.tryOn([], undefined);   // nothing left to take off
+    expect(builder.changed()).toBe(false);
+  });
+});
+
 describe("the desk builder · paint order (design-015 §4.2, D-D4)", () => {
   it("draws the frame's objects stratum first (a sheet under every thing), the sibling sequence within, and the Grab set LAST", () => {
     const { ce, world, step, build, note, mat, centres } = makeDesk();

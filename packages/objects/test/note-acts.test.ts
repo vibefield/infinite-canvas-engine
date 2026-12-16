@@ -8,8 +8,8 @@
 //  - each act is ONE undo step on the ink cell, the marks alone moving; nothing when nothing would move;
 //  - the note's typing is LIVE, so the stored cell is the field: an act run while the note is written marks the letters the field shows
 //    selected — the live write still pending landed first, its own step — the typing goes on after it, and the act is one undo step.
-import { createCanvasEngine, type Entity, type MenuActionDef, type MenuActionStateContext } from "@ice/core";
-import { decodeMarks, findQuote, highlightOf, INK_ACTS, inkTypingOn, NO_HIGHLIGHT, penOf, strikeOf, underlineOf } from "@ice/desk/kit";
+import { createCanvasEngine, type Entity, type MenuActionDef, type MenuActionStateContext, readActChoices } from "@ice/core";
+import { decodeMarks, findQuote, highlightOf, INK_ACTS, inkTypingOn, NO_HIGHLIGHT, penOf, SHEET_PEN_ACT, strikeOf, underlineOf } from "@ice/desk/kit";
 import { describe, expect, it } from "vitest";
 import { NOTE_INK, NOTE_PROPS, Note } from "../src";
 import { createNoteTyping } from "../src/paper/typing";
@@ -71,11 +71,35 @@ const fields = (c: Cell | undefined) => {
 
 describe("the note's words acts are the kit's ink acts (petition I60)", () => {
   it("its menu offers Pen ▾, Highlight ▾, Strike, Underline and Clear — every one for the WORDS, the two choice acts with their choices", () => {
-    expect(Note.menu.map((m) => m.id)).toEqual([INK_ACTS.pen, INK_ACTS.highlight, INK_ACTS.strike, INK_ACTS.underline, INK_ACTS.clear]);
-    expect(Note.menu.every((m) => m.on === "words")).toBe(true);
+    // the sheet's own pen first, the selection's (petition I67); then the words'
+    expect(Note.menu.map((m) => m.id)).toEqual([SHEET_PEN_ACT, INK_ACTS.pen, INK_ACTS.highlight, INK_ACTS.strike, INK_ACTS.underline, INK_ACTS.clear]);
+    expect(Note.menu.filter((m) => m.on === "words").map((m) => m.id)).toEqual([INK_ACTS.pen, INK_ACTS.highlight, INK_ACTS.strike, INK_ACTS.underline, INK_ACTS.clear]);
     const bare: MenuActionStateContext = { world: undefined as never, entities: [], props: () => ({}), local: undefined };
     expect(act(INK_ACTS.pen).choices?.(bare)?.map((c) => c.id)).toEqual(["felt", "ball", "fountain", "red"]);
     expect(act(INK_ACTS.highlight).choices?.(bare)?.map((c) => c.id)).toEqual(["yellow", "green", "pink", "blue", "orange", NO_HIGHLIGHT]);
+  });
+
+  it("the note's OWN pen, on the selection (petition I67): the desk's four, the one every selected note has marked; taken, they are written in it in ONE step, no word's mark moving", () => {
+    const { ce, note, step, undoSteps } = makeDesk();
+    const a = note("buy milk now");
+    const b = note("call back");
+    step();
+    const propsOf = (e: Entity) => ce.world.get(e, NOTE_PROPS) as { readonly pen: string };
+    const ink = (e: Entity) => ce.world.get(e, NOTE_INK) as { readonly marks: string };
+    const now = (entities: readonly Entity[]) => readActChoices(act(SHEET_PEN_ACT), { world: ce.world, entities, props: (e) => ({ ...propsOf(e) }), local: undefined });
+    expect(now([a, b])?.map((c) => [c.id, c.label, c.current === true])).toEqual([["felt", "Felt pen", false], ["ball", "Ball pen", false], ["fountain", "Fountain pen", true], ["red", "Red pen", false]]);
+    expect(now([a])?.[3]?.tries).toEqual({ props: { pen: "red" } });
+    const before = undoSteps();
+    ce.ops.setSelection([a, b], "replace");
+    expect(ce.ops.runMenuAction(SHEET_PEN_ACT, { id: "red" })).toBe(true);
+    step();
+    expect([propsOf(a).pen, propsOf(b).pen, ink(a).marks, ink(b).marks]).toEqual(["red", "red", "", ""]);
+    expect(undoSteps()).toBe(before + 1);
+    ce.ops.setSelection([a], "replace");
+    expect(ce.ops.runMenuAction(SHEET_PEN_ACT, { id: "ball" })).toBe(true);
+    step();
+    expect(now([a, b])?.some((c) => c.current === true)).toBe(false);   // two pens among them: none marked
+    expect(ce.ops.runMenuAction(SHEET_PEN_ACT, { id: "crayon" })).toBe(false);
   });
 
   it("each act on the words it is told, its toggle's `pressed` and its current choice read from the same words — each ONE undo step, the marks alone moving", () => {

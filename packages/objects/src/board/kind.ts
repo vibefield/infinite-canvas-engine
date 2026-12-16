@@ -27,7 +27,7 @@ import { type KindExtra, type KindPass, type KindProgram, type SlotContext, type
 import { type MarkFrame, type MatPass, type ShaderText, inking } from "@ice/desk/kit";
 import { shaderText } from "../shaders";
 import { BOARD } from "./theme";
-import { ChildOf, type Entity, type HeldToolDef, type World } from "@ice/core";
+import { type ActChoice, ChildOf, type Entity, type HeldToolDef, type MenuActionDef, type World } from "@ice/core";
 
 /** The whiteboard's kind name — its key in the registry and in every slot's `objects`. */
 export const BOARD_KIND = "board";
@@ -102,6 +102,16 @@ export interface BoardObjectLook {
 /** A marker's tool id in the held bar ("marker:blue"); the eraser's is `ERASER_TOOL_ID`. */
 export const markerToolId = (ink: string): string => `marker:${ink}`;
 export const ERASER_TOOL_ID = "eraser";
+/** The wipe's id, in hand and on the desk (petition I67). */
+export const WIPE_ACT = "wipe";
+/** Each tip as it lays a line (petition I67): one wave at the tip's width, drawn in the bar's 24-unit box — the chisel's ends square. */
+const TIP_DRAWINGS: Readonly<Record<TipName, string>> = {
+  fine: "M5.15 12.38L6.20 10.59 7.19 9.23 7.98 8.61 8.52 8.61 9.31 9.23 10.30 10.59 11.35 12.38 12.44 14.23 13.60 15.80 14.95 16.80 16.55 16.80 17.90 15.80 19.06 14.23 20.15 12.38A0.75 0.75 0 0 0 18.85 11.62L17.80 13.41 16.81 14.77 16.02 15.39 15.48 15.39 14.69 14.77 13.70 13.41 12.65 11.62 11.56 9.77 10.40 8.20 9.05 7.20 7.45 7.20 6.10 8.20 4.94 9.77 3.85 11.62A0.75 0.75 0 0 0 5.15 12.38Z",
+  bullet: "M5.88 12.81L6.91 11.05 7.81 9.81 8.28 9.40 8.22 9.40 8.69 9.81 9.59 11.05 10.62 12.81 11.73 14.70 12.98 16.38 14.65 17.59 16.85 17.59 18.52 16.38 19.77 14.70 20.88 12.81A1.60 1.60 0 0 0 18.12 11.19L17.09 12.95 16.19 14.19 15.72 14.60 15.78 14.60 15.31 14.19 14.41 12.95 13.38 11.19 12.27 9.30 11.02 7.62 9.35 6.41 7.15 6.41 5.48 7.62 4.23 9.30 3.12 11.19A1.60 1.60 0 0 0 5.88 12.81Z",
+  chisel: "M6.74 13.32L7.75 11.60 8.53 10.50 8.63 10.34 7.87 10.34 7.97 10.50 8.75 11.60 9.76 13.32 10.89 15.24 12.25 17.07 14.29 18.53 17.21 18.53 19.25 17.07 20.61 15.24 21.74 13.32L17.26 10.68L16.25 12.40 15.47 13.50 15.37 13.66 16.13 13.66 16.03 13.50 15.25 12.40 14.24 10.68 13.11 8.76 11.75 6.93 9.71 5.47 6.79 5.47 4.75 6.93 3.39 8.76 2.26 10.68Z",
+};
+/** The marker's tips as a choice (petition I67), the one it has marked. */
+const tipChoices = (now: string): ActChoice[] => TIP_NAMES.map((name) => ({ id: name, label: `${title(name)} tip`, glyph: { path: TIP_DRAWINGS[name], fill: true }, tries: { props: { tip: name } }, ...(name === now ? { current: true } : {}) }));
 /** The ink a tool id names, or undefined (the eraser, anything else). */
 export const inkOfTool = (id: string): string | undefined => (id.startsWith("marker:") ? id.slice(7) : undefined);
 
@@ -125,25 +135,45 @@ const title = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
  * The whiteboard's tools in hand (BOARD.md §5, *Marks on the Mat*'s contract: "four markers, eraser, undo, redo"; the tray merged
  * into the held bar, Q-o): the four markers (`1`–`4`) and the eraser (`e`, a toggle — chosen again, the marker it took over from
  * comes back) are MODES — core's `HeldTool`, the user's fact — whose cursor is none over the melamine (the pen draws itself);
- * undo and redo are the DOCUMENT's history (a stroke is one transaction, D-D5) and wait for a stroke in hand to land; on keys
- * alone, the tip (`t`: fine → bullet → chisel, the capped marker's durable `tip`) and the wipe (⌘⌫, one transaction — itself
- * undoable, as the bench's was). The pen's own state is written off the undo stack: ⌘Z undoes ink, never a pick of the pen.
+ * the TIP is a choice of the three, each drawn as it lays a line (petition I67 — its key `t` still steps fine → bullet → chisel, the
+ * capped marker's durable `tip`), and the WIPE clears the board (⌘⌫, one transaction — itself undoable, as the bench's was), disabled
+ * with nothing to wipe: both on keys alone until I67; undo and redo are the DOCUMENT's history (a stroke is one transaction, D-D5),
+ * wait for a stroke in hand to land, and are disabled with no step to take (I67's `history`). The pen's own state is written off the
+ * undo stack: ⌘Z undoes ink, never a pick of the pen.
  */
 export const BOARD_TOOLS: readonly HeldToolDef[] = [
   ...MARKERS.map((ink, i): HeldToolDef => ({ id: markerToolId(ink), label: `${title(ink)} marker`, kind: "mode", keys: [String(i + 1)], hint: String(i + 1), glyph: "pen", cursor: "none" })),
   { id: ERASER_TOOL_ID, label: "Eraser", kind: "mode", keys: ["e"], hint: "E", glyph: "eraser", toggle: true, cursor: "none" },
-  { id: "undo", label: "Undo", kind: "action", keys: ["mod+z"], hint: "⌘Z", glyph: "undo", run: (api) => { if (!inking(api.world)) api.undo(); } },
-  { id: "redo", label: "Redo", kind: "action", keys: ["mod+shift+z", "mod+y"], hint: "⇧⌘Z", glyph: "redo", run: (api) => { if (!inking(api.world)) api.redo(); } },
   {
-    id: "tip", label: "Tip", kind: "action", keys: ["t"], hint: "T", bar: false,
-    run: (api) => {
+    id: "tip", label: "Tip", kind: "action", keys: ["t"], hint: "T", glyph: "tip",
+    choices: (c) => tipChoices(stringProp(c.props(), "tip", "bullet")),
+    // a tip by name (I67); its key's press, with none, steps to the next
+    run: (api, taken) => {
       const cur = stringProp(api.props(), "tip", "bullet") as TipName;
-      api.setProps({ tip: TIP_NAMES[(Math.max(TIP_NAMES.indexOf(cur), 0) + 1) % TIP_NAMES.length] }, { undoable: false });
+      api.setProps({ tip: taken?.id ?? TIP_NAMES[(Math.max(TIP_NAMES.indexOf(cur), 0) + 1) % TIP_NAMES.length] }, { undoable: false });
     },
   },
   {
-    id: "wipe", label: "Wipe the board", kind: "action", keys: ["mod+Backspace", "mod+Delete"], hint: "⌘⌫", bar: false,
+    id: WIPE_ACT, label: "Wipe the board", kind: "action", keys: ["mod+Backspace", "mod+Delete"], hint: "⌘⌫", glyph: "wipe",
+    state: (c) => (boardInked(c.world, c.entity) ? undefined : { enabled: false }),
     run: (api) => { if (!inking(api.world) && boardInked(api.world, api.entity)) api.transact((tx) => { addStroke(tx, api.entity, { tool: "wipe" }); }); },
+  },
+  { id: "undo", label: "Undo", kind: "action", keys: ["mod+z"], hint: "⌘Z", glyph: "undo", state: (c) => (c.history?.undo === false ? { enabled: false } : undefined), run: (api) => { if (!inking(api.world)) api.undo(); } },
+  { id: "redo", label: "Redo", kind: "action", keys: ["mod+shift+z", "mod+y"], hint: "⇧⌘Z", glyph: "redo", state: (c) => (c.history?.redo === false ? { enabled: false } : undefined), run: (api) => { if (!inking(api.world)) api.redo(); } },
+];
+
+/**
+ * The whiteboard's act on the DESK (petition I67): the board in hand's wipe, without picking it up — every selected board that has ink on
+ * it wiped clean in ONE transaction (one undo step for them all), disabled while none has.
+ */
+export const BOARD_ACTS: readonly MenuActionDef[] = [
+  {
+    id: WIPE_ACT, label: "Wipe the board", glyph: "wipe",
+    state: (c) => (c.entities.some((e) => boardInked(c.world, e)) ? undefined : { enabled: false }),
+    run: (api) => {
+      const inked = api.entities.filter((e) => boardInked(api.world, e));
+      if (inked.length > 0 && !inking(api.world)) api.transact((tx) => { for (const e of inked) addStroke(tx, e, { tool: "wipe" }); });
+    },
   },
 ];
 

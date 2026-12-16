@@ -46,13 +46,16 @@ export type HeldGlyph = string | { readonly path: string; readonly fill?: boolea
  * A held tool's STATE as the bar shows it NOW (petition I49): what its kind says of it each time the selection's anchor is recomposed
  * — the pickup, a held tool's act, every frame drawn in hand — and again when the tool is used. `enabled` false: the tool is DISABLED
  * now — its slot dim and `aria-disabled`, its press and its keys doing nothing (the keys still its own: nothing else takes them);
- * absent or true, live. `glyph` and `label`: shown now instead of the declared ones. Every field absent — or no answer — is the tool
- * as declared.
+ * absent or true, live. `glyph` and `label`: shown now instead of the declared ones. `pressed` (petition I67, a menu act's since I60): an
+ * action that is a SWITCH — true on (the clock shows its seconds hand), false off — said whenever it is one, so a host shows it lit and
+ * tells a switch that is off from a plain action; a mode says none (the mode in hand is `HeldTool`'s). Every field absent — or no
+ * answer — is the tool as declared.
  */
 export interface HeldToolState {
   readonly enabled?: boolean;
   readonly glyph?: HeldGlyph;
   readonly label?: string;
+  readonly pressed?: boolean;
 }
 
 /**
@@ -63,6 +66,11 @@ export interface HeldToolState {
  */
 export interface HeldToolStateContext extends Pick<HeldToolApi, "world" | "entity" | "props"> {
   readonly local: unknown;
+  /**
+   * Whether the document's history has a step to undo, and one to redo, NOW (petition I67): what the tool's `undo()` and `redo()` would
+   * find, so an Undo with nothing to undo can say it is disabled. Absent where no document answers.
+   */
+  readonly history?: { readonly undo: boolean; readonly redo: boolean };
 }
 
 /** One tool of the held bar, as a kind declares it (its `open.tools`). */
@@ -106,7 +114,7 @@ export interface HeldToolDef {
 
 /**
  * A tool's state NOW, read safely (petition I49): its `state(ctx)` with only what is well-formed kept — `enabled` when it is `false`,
- * a glyph that is one (`isHeldGlyph`), a label that is a word — or undefined: none declared, nothing said, or it THREW (`threw` is
+ * a glyph that is one (`isHeldGlyph`), a label that is a word, `pressed` when it is a boolean (petition I67) — or undefined: none declared, nothing said, or it THREW (`threw` is
  * told; the tool stands as declared).
  */
 export function readHeldToolState(tool: HeldToolDef, ctx: HeldToolStateContext, threw?: (err: unknown) => void): HeldToolState | undefined {
@@ -116,8 +124,9 @@ export function readHeldToolState(tool: HeldToolDef, ctx: HeldToolStateContext, 
   if (typeof said !== "object" || said === null) return undefined;
   const glyph = said.glyph !== undefined && isHeldGlyph(said.glyph) ? said.glyph : undefined;
   const label = typeof said.label === "string" && said.label.length > 0 ? said.label : undefined;
-  if (said.enabled !== false && glyph === undefined && label === undefined) return undefined;
-  return { ...(said.enabled === false ? { enabled: false } : {}), ...(glyph !== undefined ? { glyph } : {}), ...(label !== undefined ? { label } : {}) };
+  const pressed = typeof said.pressed === "boolean" ? said.pressed : undefined;
+  if (said.enabled !== false && glyph === undefined && label === undefined && pressed === undefined) return undefined;
+  return { ...(said.enabled === false ? { enabled: false } : {}), ...(glyph !== undefined ? { glyph } : {}), ...(label !== undefined ? { label } : {}), ...(pressed !== undefined ? { pressed } : {}) };
 }
 
 /** A key press as the keymap reads it: `KeyboardEvent.key`, ⌘-or-ctrl, ⇧, ⌥. */

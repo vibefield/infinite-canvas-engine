@@ -4,7 +4,7 @@
 // (its `cap`), `1`–`4` and `e` are modes (core's `HeldTool`), undo and redo are the DOCUMENT's history over the board's stroke
 // entities, `t` cycles the capped marker's tip off the undo stack, ⌘⌫ wipes in ONE transaction (itself undoable) only when there
 // is ink to wipe; the bar's slots are the tools less the keys-only ones, the markers' swatches the palette's inks.
-import { ChildOf, createCanvasEngine, guardedTransaction, HeldTool, Viewport } from "@ice/core";
+import { ChildOf, createCanvasEngine, guardedTransaction, HeldTool, readActChoices, readHeldToolState, Viewport } from "@ice/core";
 import { describe, expect, it } from "vitest";
 import { heldSlots } from "../../desk/src/compose/marks";
 import { BOARD_TOOLS, boardKind, type BoardObjectLook, ERASER_TOOL_ID, inkOfTool, markerToolId } from "../src/board/kind";
@@ -33,11 +33,11 @@ function desk(props: Record<string, unknown> = {}) {
 }
 
 describe("the board's tools on its widget type (design-015 §8, D3t-a)", () => {
-  it("the Board carries the kind's nine tools; the bar's slots are seven — the tip and the wipe on keys alone — the markers' swatches the palette's", () => {
+  it("the Board carries the kind's nine tools, each a slot of the bar — the tip and the wipe too since petition I67 — the markers' swatches the palette's", () => {
     expect(Board.heldTools.map((t) => t.id)).toEqual(BOARD_TOOLS.map((t) => t.id));
     expect(Board.heldTools.filter((t) => t.kind === "mode").map((t) => t.id)).toEqual(["marker:black", "marker:blue", "marker:red", "marker:green", ERASER_TOOL_ID]);
     const slots = heldSlots(Board.heldTools, look.swatches);
-    expect(slots.map((s) => s.id)).toEqual(["marker:black", "marker:blue", "marker:red", "marker:green", "eraser", "undo", "redo"]);
+    expect(slots.map((s) => s.id)).toEqual(["marker:black", "marker:blue", "marker:red", "marker:green", "eraser", "tip", "wipe", "undo", "redo"]);
     for (const [name, m] of Object.entries(MARKERS)) expect(slots.find((s) => s.id === markerToolId(name))?.swatch).toBe(m.css);
     expect(slots.find((s) => s.id === "eraser")?.swatch).toBeUndefined();
     expect(slots.every((s) => !("run" in s))).toBe(true);   // plain data: the op stays on the type
@@ -93,5 +93,52 @@ describe("the board's tools on its widget type (design-015 §8, D3t-a)", () => {
     expect(propsOf().tip).toBe("fine");
     expect(ce.docs.undo()).toBe(false);   // a pick of the pen is never an undo step
     expect(propsOf().tip).toBe("fine");
+  });
+
+  it("the tip is a CHOICE of the three, each with its drawing, the one it has marked; one taken by name is the capped marker's (petition I67)", () => {
+    const { ce, board, propsOf } = desk({ tip: "bullet" });
+    ce.ops.open(board);
+    const tip = must(BOARD_TOOLS.find((t) => t.id === "tip"));
+    const now = () => must(readActChoices(tip, { world: ce.world, entity: board, props: () => propsOf(), local: undefined }));
+    expect(now().map((c) => [c.id, c.label, c.current === true])).toEqual([["fine", "Fine tip", false], ["bullet", "Bullet tip", true], ["chisel", "Chisel tip", false]]);
+    expect(now().every((c) => typeof c.glyph === "object" && c.glyph.fill === true && c.glyph.path.startsWith("M"))).toBe(true);
+    expect(new Set(now().map((c) => JSON.stringify(c.glyph))).size).toBe(3);
+    expect(now()[0]?.tries).toEqual({ props: { tip: "fine" } });
+    expect(ce.ops.useHeldTool("tip", { id: "fine" })).toBe(true);
+    ce.world.sync();
+    expect(propsOf().tip).toBe("fine");
+    expect(ce.ops.useHeldTool("tip", { id: "brush" })).toBe(false);   // no such tip
+  });
+
+  it("the wipe, undo and redo say when there is nothing for them — and do nothing then, their keys too (petition I67)", () => {
+    const { ce, board, strokes, lay } = desk();
+    ce.ops.open(board);
+    const said = (id: string, history = { undo: false, redo: false }) => readHeldToolState(must(BOARD_TOOLS.find((t) => t.id === id)), { world: ce.world, entity: board, props: () => ({}), local: undefined, history });
+    expect([said("wipe"), said("undo"), said("redo")]).toEqual([{ enabled: false }, { enabled: false }, { enabled: false }]);
+    expect([ce.ops.useHeldTool("wipe"), ce.ops.useHeldTool("undo"), ce.ops.useHeldTool("redo")]).toEqual([false, false, false]);
+    lay();
+    expect([said("wipe"), said("undo", { undo: true, redo: false })]).toEqual([undefined, undefined]);
+    expect(ce.ops.useHeldTool("undo")).toBe(true);
+    ce.world.sync();
+    expect(strokes()).toHaveLength(0);
+    expect(ce.ops.useHeldTool("undo")).toBe(false);   // the one step is taken
+    expect(ce.ops.useHeldTool("redo")).toBe(true);
+    ce.world.sync();
+    expect(strokes()).toHaveLength(1);
+  });
+
+  it("on the desk the board offers its WIPE: every selected board with ink on it, in one undo step; disabled while none has (petition I67)", () => {
+    const { ce, board, strokes, lay } = desk();
+    expect(Board.menu.map((a) => a.id)).toEqual(["wipe"]);
+    ce.ops.setSelection([board], "replace");
+    expect(ce.ops.runMenuAction("wipe")).toBe(false);   // nothing on it
+    lay();
+    expect(ce.ops.runMenuAction("wipe")).toBe(true);
+    ce.world.sync();
+    expect(strokes().map((s) => s?.tool)).toEqual(["marker", "wipe"]);
+    expect(ce.ops.runMenuAction("wipe")).toBe(false);   // clean already
+    expect(ce.docs.undo()).toBe(true);
+    ce.world.sync();
+    expect(strokes().map((s) => s?.tool)).toEqual(["marker"]);
   });
 });
