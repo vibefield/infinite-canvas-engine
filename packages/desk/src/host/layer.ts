@@ -299,6 +299,12 @@ export interface DeskLayerPerf {
   readonly ms: number;
   readonly frames: number;
   readonly frameMs: number;
+  /**
+   * Of `frames` and `frameMs`: the frames drawn from the KEPT COPY (petition I63-d — a host's pass alone moved: no build, no kind
+   * asked) and their main-thread ms; the rest were whole.
+   */
+  readonly kept: number;
+  readonly keptMs: number;
   /** Each kind's `tick`, asked (K7a): at rest a kind is asked only when it is due — the registered-wake witness. */
   readonly kindTicks: Readonly<Record<string, number>>;
   /** The drivers asked (`idle`, then `follow`): none on a step a registered time alone started (K7a). */
@@ -630,9 +636,10 @@ export interface DeskLayerHandle {
    * the tray's layers' let-go (`tray`, K7a over K5a) and the raster queue's waiting asks (`rasters`, K6b: now while any wait). A
    * MISSING kind (petition I24) is a row of `kinds` whatever it declares: `KIND_MISSING` (−1 — no time; it is never due, nothing of
    * it runs), and `at` never counts it. `hosts` (petition I63): each host's pass that stands, by its name — its own `due`, `Infinity`
-   * while it is made or says none; a door refused, struck or ended is no row.
+   * while it is made or says none; a door refused, struck or ended is no row. `kept` (petition I63-d): when the kept copy of the desk is
+   * let go — its last frame + `LAYER_IDLE_MS`; `Infinity` while none is held.
    */
-  due(now: number): { readonly at: number; readonly reflector: number; readonly drivers: number; readonly following: readonly string[]; readonly woken: readonly string[]; readonly kinds: Readonly<Record<string, number>>; readonly hosts: Readonly<Record<string, number>>; readonly tray: number; readonly rasters: number };
+  due(now: number): { readonly at: number; readonly reflector: number; readonly drivers: number; readonly following: readonly string[]; readonly woken: readonly string[]; readonly kinds: Readonly<Record<string, number>>; readonly hosts: Readonly<Record<string, number>>; readonly tray: number; readonly kept: number; readonly rasters: number };
   geometryOf(e: Entity): unknown | undefined;
   fluxOf(e: Entity): ObjectFlux | undefined;
   lastInputs(): GroundFrameInputs | null;
@@ -1344,7 +1351,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
     /** A driver had something to follow at the last ask (K7a): the desk is due every frame until each is idle again. */
     let following = false;
     const kindTicks: Record<string, number> = {};
-    const perf = { ticks: 0, ms: 0, frames: 0, frameMs: 0, driverAsks: 0 };
+    const perf = { ticks: 0, ms: 0, frames: 0, frameMs: 0, kept: 0, keptMs: 0, driverAsks: 0 };
     // the kinds whose own state moved (D6): their records are remade this build; the rest stand — told every tick, an empty set
     // included (no word at all would make the builder ask every object whether a kind lifts it). ONE set, cleared a tick (K7a)
     const restless = new Set<string>();
@@ -1356,6 +1363,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       flush(w) {
         const now = performance.now();
         const drawn = compose.redraws();
+        const keptBefore = compose.kept();
         // THE REGISTERED WAKES (K7a): a step the loop took for a registered time alone (`settled` — nothing woke it, the tail long
         // run) asks no driver (they follow input, and none came) and ticks only the kinds due now or woken; any other step asks
         // every part, as before. A desk at rest takes no step at all — the loop sleeps (dom/loop.ts).
@@ -1398,6 +1406,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         }
         woken.clear();
         ground?.idleTray();   // the tray's own slots let their layers go once undrawn a while, as the kinds' ticks do the root's (D-K6a.3, K5a)
+        ground?.idleKept(now);   // …and the kept copy of the desk once no frame has used it a while (petition I63-d)
         // the raster queue's turn (K6b): after the ticks (a kind's tick may ask), before the build — a raster laid now has its record
         // remade in this build (`remake`), so no frame draws a record whose ink moved under it
         if (rasters.size > 0) rasters.drain();
@@ -1416,6 +1425,8 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         budget.trim(keeps, evicted);   // over the cap: the least recently used off-screen rasters go (O(1) when under it)
         strikeNow();   // what this frame's kinds broke in their passes, and a `keeps` the trim asked (M24 LT3)
         const drew = compose.redraws() !== drawn;
+        // a frame from the kept copy (petition I63-d): drawn, but nothing of the desk moved — no raster's word changes
+        const kept = compose.kept() !== keptBefore;
         // a frame drawn: what is drawn moved, and a raster no longer drawn may be evicted — the asks held for room try again (K6b)
         if (drew) rasters.wake();
         // …and so do rasters still waiting their turn (K6b; those held for room do not: nothing moves until room is made)
@@ -1423,7 +1434,8 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         // the desk's own main-thread time (D6): this flush, and whether it drew
         const spent = performance.now() - now;
         perf.ticks += 1; perf.ms += spent;
-        if (drew) { perf.frames += 1; perf.frameMs += spent; }
+        if (drew || kept) { perf.frames += 1; perf.frameMs += spent; }
+        if (kept) { perf.kept += 1; perf.keptMs += spent; }
         profiler?.flushed(spent);   // the GPU profiler's frame boundary (K2): returns at once unless armed
       },
     };
@@ -1451,6 +1463,9 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
       // due NOW (K6b — it drains over a zoom's next frames), those held for room are not (a drawn frame or a release wakes them)
       const tray = ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY;
       if (tray < t) t = tray;
+      // …and the kept copy's (petition I63-d): its let-go is a TIME too — a desk asleep since its host stopped still gives it back
+      const kept = ground?.keptIdleAt() ?? Number.POSITIVE_INFINITY;
+      if (kept < t) t = kept;
       if (rasters.size > 0) t = now;
       // the hosts' passes (petition I63): each one's own `due` — now while it moves, a later time, or never until its door's `wake`
       if (hostDoors.length > 0) { const h = hostsDue(now); if (h < t) t = h; }
@@ -1809,7 +1824,7 @@ export function deskLayer(opts: DeskLayerOptions): DeskLayerFactory {
         // each host's pass that stands, by its name (petition I63): its own `due` — `Infinity` while it is made, or says none
         const hosts: Record<string, number> = {};
         for (const d of [...hostDoors]) { const at = hostDue(d, now); if (hostDoors.includes(d)) hosts[d.name] = at; }
-        return { at: deskDue(now), reflector: compose.due(now), drivers: following ? now : Number.POSITIVE_INFINITY, following: busy, woken: [...woken], kinds, hosts, tray: ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY, rasters: rasters.size > 0 ? now : Number.POSITIVE_INFINITY };
+        return { at: deskDue(now), reflector: compose.due(now), drivers: following ? now : Number.POSITIVE_INFINITY, following: busy, woken: [...woken], kinds, hosts, tray: ground?.trayIdleAt() ?? Number.POSITIVE_INFINITY, kept: ground?.keptIdleAt() ?? Number.POSITIVE_INFINITY, rasters: rasters.size > 0 ? now : Number.POSITIVE_INFINITY };
       },
       geometryOf: (e) => builder.geometryOf(e),
       fluxOf: (e) => builder.fluxOf(e),

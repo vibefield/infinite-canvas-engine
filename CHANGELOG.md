@@ -6,6 +6,44 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
+**A moving host mark no longer redraws the whole desk (petition I63-d).** While only a host's pass is due and nothing of the
+desk's own picture moved since its last whole frame, a frame lays the KEPT COPY of that picture (one full-screen draw) and draws
+the hosts' passes and the marks over it: no build, no kind's `prepare`, one submit — and byte for byte the frame a whole redraw
+would have drawn. Nothing changes for a desk with no host's pass, and nothing for a host's code: no option, no opt-in.
+
+### Added
+
+<!-- petition I63-d — the kept copy: a frame from the desk's own picture while only a host's pass moves (2026-12-04; VibeField) -->
+- **THE KEPT COPY (`@vibecook/ice/desk`)** (petition I63-d). The reflector keeps two levels of dirt: everything that moves the
+  desk's own picture (its objects and their insides, the camera, the viewport's size and dpr, a flight, the drawer's facts, the
+  wind and the mat frame — compared by value, so a still wind's tilt snapping counts — the theme, the grid, a pin, a kind's own
+  dirt, a live face) draws the frame whole, as before; a host's `due` or its door's `wake` alone draws it from the copy. The first
+  such frame after a whole one MAKES the copy (the kinds prepared again from the same records, no build; the desk drawn into it);
+  a whole frame, a capture, a quarantine or a new canvas size makes the next one make it again. A host's `HostFrame` there is the
+  whole frame's with this frame's `now`, and what it binds of the root slot is as that frame left it. The held frame, a capture,
+  a still, a frame with the drawer out or something carried, and one over a host's underlay are drawn whole. The watch holds on
+  the copy path: a host's throws and GPU errors are its strikes (`RenderBoundary.host`), never the layer's `degraded`.
+  `packages/desk/test/kept-copy.test.ts`, `kept-copy-layer.test.ts`; Dawn: `kept-copy.dawn.test.ts`; the oracle's `kept copy` line
+  (every rest still: the frame that makes the copy and the frame that lays it, byte for byte the whole).
+- **Its texture**: the canvas's size and format, `kept/desk` (the memory ledger's `kept` row), made by the first frame that needs
+  it and let go once no frame has used it for `LAYER_IDLE_MS` — a registered time, `DeskLayerHandle.due(now).kept` — at a size
+  change, and with the desk.
+- **Its witnesses**: `GroundStats.kept` (`made` · `used` on a frame from the copy; absent on a whole one — `stats().frame.kept`),
+  `DeskReflectorStats.kept` (`frames`, `made`, `bytes`), `DeskReflector.kept()`, `DeskLayerPerf.kept` and `keptMs` (of `frames`
+  and `frameMs`).
+- **The ground's half**, shared with the Node oracle as `encodeFrame` is: `Ground.renderKept(inputs, now)`, `idleKept(now, ms?)`,
+  `keptIdleAt(ms?)` and `kept()`; `encodeKeptFrame(encoder, passes, inputs, into, copy)`, `keepable(inputs)`,
+  `samePicture(a, b)` and `KeptCopy`.
+
+### Changed
+
+<!-- petition I63-d — what a caller of 0.24.0 notices (2026-12-04; VibeField) -->
+- **A host's wake no longer counts as a whole frame**: `redraws()` counts whole frames only, so a host that counted its own
+  frames by it reads `redraws()` plus `stats().kept.frames`; `perf().frames` counts both. `dirty()` and the reflector's `due` say a
+  frame is owed for a host's word as before.
+- **`DeskLayerHandle.due(now)` gains `kept`**, `DeskReflectorStats` gains `kept`, `DeskLayerPerf` gains `kept` and `keptMs`, and
+  `DeskReflector` gains `kept()` — a host that builds any of them by hand adds them.
+
 ## [0.25.0] — 2026-12-05
 
 **The pegboard in walnut (petition I64), released on `latest`.** A host may mount the drawer's board in oiled walnut — round

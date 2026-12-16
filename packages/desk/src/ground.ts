@@ -17,7 +17,9 @@
 // root's mat — and the ground hands each slot's pass of that kind the kind's
 // records and draws them in ranges. A new kind is added without touching this file.
 // Over the slots, under the desk's chrome: the HOSTS' PASSES (petition I63, host-pass.ts) — a host's own drawing inside the
-// frame, the underlays' twin above the objects — then the marks and the drawer.
+// frame, the underlays' twin above the objects — then the marks and the drawer. While only a host's pass moves, a frame lays the
+// KEPT COPY of the desk's own picture instead of drawing it again (petition I63-d, kept.ts — `renderKept`), then the hosts and the
+// marks over it.
 //
 // A frame is a TREE of slots (PORTAL.md §2.2). The root slot is the desk the
 // camera is on; a mini mat whose face passes the gate carries a NESTED slot —
@@ -52,6 +54,7 @@ import { type MissingFaces, missingFaces } from "./missing/pass";
 import { spawnInside, swapToMissing } from "./missing/slots";
 import { beginPass, Target } from "./engine/target";
 import { HoldPass } from "./hold/focus";
+import { KeptCopy } from "./kept";
 import type { HoldShaders } from "./hold/shaders";
 import type { HostFrame, HostPass, HostPassProgram } from "./host-pass";
 import { type KindExtra, type KindPass, type KindProgram, type RenderTarget, type SlotContext, STRATA, type StratumName } from "./kind";
@@ -281,6 +284,12 @@ export interface GroundStats extends GridStats {
   readonly portals: number;
   /** The records the kinds' CAPS turned away this frame, by kind name, every slot's (absent: none) — resolved and NOT drawn (D7). */
   readonly dropped?: Readonly<Record<string, number>>;
+  /**
+   * A frame from the KEPT COPY of the desk's own picture (petition I63-d, `Ground.renderKept`): `made` — this frame drew the desk into
+   * the copy (its kinds prepared again, no build) and laid it; `used` — it laid the copy a frame before made, no kind asked. Either
+   * way the counts above are those of the picture the copy holds. Absent: a whole frame.
+   */
+  readonly kept?: "made" | "used";
 }
 
 /** One registered kind as a slot holds it: the registry's name and stratum, and the slot's own pass (and whether it lays a composite — `KindProgram.composite`). */
@@ -1116,6 +1125,61 @@ export function encodeFrame(encoder: GPUCommandEncoder, passes: FramePasses, inp
   return { stats: { ...drawn.incoming, kinds: prepared.kinds, outgoing: drawn.outgoing, portals: prepared.portals, ...(prepared.dropped ? { dropped: prepared.dropped } : {}) }, prepared, marked };
 }
 
+/**
+ * May a frame of `inputs` come from the KEPT COPY (petition I63-d)? Only the plain frame whose every pixel after the desk's own picture
+ * is the hosts' and the marks': no object in hand (the held frame is its own path), the drawer drawing nothing (its specimens and what
+ * it carries are kinds' records, prepared each frame — `p` 0 with nothing carried lays nothing), and no host's underlay (a layer whose
+ * change the desk cannot see).
+ */
+export function keepable(inputs: GroundFrameInputs): boolean {
+  const t = inputs.tray;
+  return inputs.held === undefined && (inputs.underlays?.length ?? 0) === 0 && (t === undefined || (t.p <= 0 && (t.carried?.length ?? 0) === 0 && (t.specimens?.length ?? 0) === 0));
+}
+
+/** Do two frames' inputs hold the same picture of the desk (petition I63-d)? Every field but the hosts' own word the same object. */
+export function samePicture(a: GroundFrameInputs, b: GroundFrameInputs): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  keys.delete("host");
+  for (const k of keys) if ((a as unknown as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k]) return false;
+  return true;
+}
+
+/**
+ * Record one frame FROM THE KEPT COPY (petition I63-d) into `encoder`, drawn into `into` — shared by `Ground.renderKept` and the Node
+ * oracle, as `encodeFrame` is. `inputs` hold the picture of the last whole frame (`keepable`, `samePicture` — the caller's word); a
+ * copy that is stale or not `into`'s size is MADE first: the slot tree prepared again from those inputs (no build: the same records),
+ * the desk's own picture (`drawFrame`) drawn into the copy over the clear colour (a pass `kept`). Then the marks laid from `inputs`
+ * (a capture may have rewritten their buffers), the hosts prepared for the frame, and ONE pass `ground`: the copy laid over the whole
+ * attachment, the hosts drawn over it, the marks over them — no kind asked, no object drawn. The caller submits. `stats`: the
+ * desk's when the copy was made in this frame (null otherwise — the caller keeps the stats of the frame the copy holds).
+ */
+export function encodeKeptFrame(encoder: GPUCommandEncoder, passes: FramePasses, inputs: GroundFrameInputs, into: HeldInto, kept: KeptCopy): { readonly made: boolean; readonly stats: GroundStats | null; readonly marked: number } {
+  const { root, pool, grid, marks, hosts } = passes;
+  const size = into.size();
+  const bg = inputs.theme.canvasBg;
+  let stats: GroundStats | null = null;
+  const made = kept.stale || !kept.fits(size);
+  if (made) {
+    const view = kept.fits(size) ? kept.view() : kept.make(size);
+    const prepared = prepareFrame(encoder, root, pool, inputs, grid);
+    const pass = beginPass(encoder, view, [bg[0], bg[1], bg[2], 1], "kept");
+    const drawn = drawFrame(pass, size, inputs.view.dpr, prepared.incoming, prepared.outgoing);
+    pass.end();
+    kept.stale = false;
+    kept.made += 1;
+    stats = { ...drawn.incoming, kinds: prepared.kinds, outgoing: drawn.outgoing, portals: prepared.portals, ...(prepared.dropped ? { dropped: prepared.dropped } : {}) };
+  }
+  const marked = marks !== null ? marks.prepare(inputs.marks) : 0;
+  const boundary = root.boundary;
+  const run = prepareHosts(encoder, hosts, () => hostFrame(inputs, "frame", inputs.view, size, inputs.theme, marks !== null ? inputs.marks : undefined, false), boundary);
+  const pass = beginPass(encoder, into.view(), [bg[0], bg[1], bg[2], 1], "ground");
+  kept.lay(pass);
+  drawHosts(pass, encoder, size, run, boundary);
+  if (marked > 0) marks?.draw(pass);
+  pass.end();
+  return { made, stats, marked };
+}
+
 
 
 export class Ground {
@@ -1145,6 +1209,14 @@ export class Ground {
   readonly hosts: { readonly name: string; readonly pass: HostPass }[] = [];
   /** The desk copy's cache (D4b): the stamp it was made for and the stats of that frame. */
   private readonly heldCache: HeldCache = { stamp: null, stats: null, copies: 0 };
+  /**
+   * THE KEPT COPY of the desk's own picture (petition I63-d, kept.ts): its texels, made by the first frame from it after a whole one
+   * (`renderKept`); the inputs of the last whole REST frame drawn on the swap chain (null after a held one) and that frame's stats —
+   * the picture a frame from the copy must hold, and what it reports.
+   */
+  private readonly keptCopy: KeptCopy;
+  private lastWhole: GroundFrameInputs | null = null;
+  private lastWholeStats: GroundStats | null = null;
   /** How many desk copies the hand has made so far (D4b) — a rig's witness that the blurred desk is made once per settled state. */
   heldCopies(): number { return this.heldCache.copies; }
   /** The drops last said, by kind (D7). */
@@ -1155,6 +1227,7 @@ export class Ground {
   private constructor(device: GPUDevice, surface: Surface, root: SlotSet, marks: MarksPass | null, hold: HoldPass | null, tray: TrayPass | null, programs: readonly KindProgram[]) {
     this.device = device; this.surface = surface; this.mat = root.mat; this.root = root; this.marks = marks; this.hold = hold; this.tray = tray;
     this.pool = new SlotPool(root);
+    this.keptCopy = new KeptCopy(device, surface.format);
     this.traySlots = tray === null ? null : new TraySlots(device, surface.format, root, programs);
     for (const f of root.faults ?? []) this.missing.add(f.kind);
   }
@@ -1215,15 +1288,25 @@ export class Ground {
     for (const p of gone) letGo(name, p);
     // the desk copy behind a hand drew the kind's own pixels: the next held frame makes it again (a stamp no frame carries)
     if (this.heldCache.stamp !== null) this.heldCache.stamp = "";
+    // …and so did the kept copy (petition I63-d): the next frame from it draws the desk again
+    this.keptCopy.stale = true;
   }
 
   /** Size the canvas to its CSS box; returns the CSS size and dpr the frame should use. (A host may size the canvas itself instead.) */
   fit(maxDpr = 2) { return this.surface.fit(maxDpr); }
 
-  /** Render one frame now. Synchronous submit; the caller owns the cadence. */
+  /**
+   * Render one frame now, WHOLE: built by the caller, prepared and drawn. Synchronous submit; the caller owns the cadence. The kept
+   * copy (petition I63-d) no longer holds this frame's picture — the next frame from it draws the desk again — and at a canvas size
+   * that is not the copy's, the copy is let go at once.
+   */
   render(inputs: GroundFrameInputs): GroundStats {
+    this.keptCopy.stale = true;
+    const size = this.surface.size();
+    if (this.keptCopy.bytes() > 0 && !this.keptCopy.fits(size)) this.keptCopy.release();
     // the hand (D4b): at a carry above 0 the frame is the desk out of focus with the held object over it; at 0 it is the rest frame
     const held = inputs.held;
+    this.lastWhole = null;
     if (held !== undefined && held.e > 0 && this.hold !== null) return this.said(renderHeldFrame(this.device, this.hold, this.root, this.pool, this.grid, this.surface, inputs, held, this.heldCache, "hold", this.hosts));
     // the hold is over: the passes give the desk copy's own state back, once — the next pick-up makes its copy afresh (D7)
     if (this.heldCache.stamp !== null) {
@@ -1237,8 +1320,37 @@ export class Ground {
     const encoder = this.device.createCommandEncoder({ label: "ground" });
     const { stats } = encodeFrame(encoder, this, inputs, this.surface);
     this.device.queue.submit([encoder.finish()]);
+    this.lastWhole = inputs;
+    this.lastWholeStats = stats;
     return this.said(stats);
   }
+
+  /**
+   * A FRAME FROM THE KEPT COPY now (petition I63-d — `encodeKeptFrame`): `inputs` the last whole rest frame's picture (every field
+   * but `host` the same object — `samePicture`) with a newer word for the hosts. The first such frame after a whole one MAKES the
+   * copy (the kinds prepared again from the same records — no build — and the desk drawn into it); the next ones lay it, then the
+   * hosts and the marks: no kind asked, one submit. `now` — the host's clock — marks the copy used (its let-go: `idleKept`).
+   * Undefined, nothing recorded, when the frame cannot come from the copy: no whole rest frame drawn since a held one, another
+   * picture, the frame not `keepable` (in hand, the drawer drawing, an underlay) — the caller draws it whole (`render`).
+   */
+  renderKept(inputs: GroundFrameInputs, now: number): GroundStats | undefined {
+    const last = this.lastWhole;
+    if (last === null || !keepable(inputs) || !samePicture(inputs, last)) return undefined;
+    const encoder = this.device.createCommandEncoder({ label: "ground" });
+    const r = encodeKeptFrame(encoder, this, inputs, this.surface, this.keptCopy);
+    this.device.queue.submit([encoder.finish()]);
+    this.keptCopy.usedAt = now;
+    if (r.stats !== null) this.lastWholeStats = r.stats;
+    const stats = this.lastWholeStats ?? r.stats;
+    return stats === null ? undefined : this.said({ ...stats, kept: r.made ? "made" : "used" });
+  }
+
+  /** The kept copy let go once unused for `ms` (the host's clock — `renderKept`'s `now`; LAYER_IDLE_MS, the canvas-sized targets' own). */
+  idleKept(now: number, ms?: number): void { this.keptCopy.idle(now, ms); }
+  /** When `idleKept` next lets the copy go (K7a — a time the host registers); ∞ with none held. */
+  keptIdleAt(ms?: number): number { return this.keptCopy.idleAt(ms); }
+  /** The kept copy now: how many were made (a making frame each), and its bytes (0 with none held). */
+  kept(): { readonly made: number; readonly bytes: number } { return { made: this.keptCopy.made, bytes: this.keptCopy.bytes() }; }
 
   /**
    * THE CAPTURE DOOR's GPU half (petition I23; `captureFrame`): `inputs` — the last frame's, as `render` took them — drawn once
@@ -1247,6 +1359,8 @@ export class Ground {
    * when the device is lost mid-copy, or the rect lies off the view.
    */
   capture(inputs: GroundFrameInputs, opts: CaptureOptions = {}): Promise<CaptureBytes | undefined> {
+    // its encoding prepares the root again (its view block, the marks' buffers): the next frame from the kept copy makes it again
+    this.keptCopy.stale = true;
     return captureFrame(this.device, this, this.surface.format, inputs, this.heldCache, opts);
   }
 
@@ -1262,7 +1376,7 @@ export class Ground {
   }
 
   /** The pool's slots, then the root's kinds in reverse registration order (a missing kind's face among them), its missing face, then the mat. */
-  dispose(): void { this.pool.dispose(); this.traySlots?.dispose(); this.root.card?.dispose(); for (const k of [...this.root.kinds.values()].reverse()) k.pass.dispose(); this.root.missing?.dispose(); this.marks?.dispose(); this.hold?.dispose(); this.tray?.dispose(); this.mat.dispose(); }
+  dispose(): void { this.keptCopy.release(); this.pool.dispose(); this.traySlots?.dispose(); this.root.card?.dispose(); for (const k of [...this.root.kinds.values()].reverse()) k.pass.dispose(); this.root.missing?.dispose(); this.marks?.dispose(); this.hold?.dispose(); this.tray?.dispose(); this.mat.dispose(); }
 
   /** Make the passes the tray's composite specimens need (K5a — `TraySlots.warm`); `onReady` asks for the frame that shows them. */
   warmTray(wanted: readonly (readonly [string, string])[], onReady: () => void): void { this.traySlots?.warm(wanted, onReady); }
