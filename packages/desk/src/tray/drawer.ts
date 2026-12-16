@@ -56,6 +56,17 @@ export const DRAWER = {
   slop: 4,
 } as const;
 
+/** The boards a host may name (petitions I21, I64, I66). */
+export type TrayBoard = "hardboard" | "walnut" | "teak";
+
+/** A WOOD board (I64, I66): drawn by the wood's program, each with its own look — the walnut's, the teak's. */
+export type WoodBoard = "walnut" | "teak";
+
+/** Is the board a wood (I64, I66)? The hardboard (absent, or named) is not. */
+export function woodBoard(board: TrayBoard | undefined): board is WoodBoard {
+  return board === "walnut" || board === "teak";
+}
+
 /**
  * The drawer as a HOST sets it (petition I21 — `deskLayer({ tray })`, read at the mount): its FOOT inset, CSS px (default 0) — the lay's
  * visible content ends this far above the board's bottom edge, where a host's chrome floats over the board's own face.
@@ -70,15 +81,23 @@ export interface TrayOptions {
   /**
    * Petition I64 — THE BOARD: `"hardboard"` (absent) — the tempered hardboard and its punched slots, as ever; `"walnut"` — solid
    * walnut, oiled, its edge an eased quarter-round in its own wood (`WOOD_DRAWER`), round holes drilled blind on a square pitch
-   * (lattice.ts `DRILL`), the desk's light and colour law on it by day and by night (tray/wood.ts, shaders/tray/wood.wgsl).
+   * (lattice.ts `DRILL`), the desk's light and colour law on it by day and by night (tray/wood.ts, shaders/tray/wood.wgsl); and
+   * (petition I66) `"teak"` — the same board in light honey teak, its grain fine and matte (theme.ts `TEAK`).
    */
-  readonly board?: "hardboard" | "walnut";
+  readonly board?: TrayBoard;
   /**
-   * Petition I64 — EDGE TO EDGE (the walnut's alone; with the hardboard the mount refuses it — its punched lattice keeps its sawn
+   * Petition I64 — EDGE TO EDGE (a wood board's alone; with the hardboard the mount refuses it — its punched lattice keeps its sawn
    * border): the board spans the view's whole width, square at the top (`WOOD_DRAWER.bleed`), its holes running off both sides evenly;
    * the LAY stays where it lays today (`drawerLay` — the middle, whole pitches, at most 1120).
    */
   readonly bleed?: boolean;
+  /**
+   * Petition I66 — THE PLANK (a wood board's alone): the header laid as a plank of the same wood OVER the board — at rest the board's
+   * own wood, continuous with it, with no seam; still while the board scrolls under it, its seam coming in as the board scrolls: its
+   * lower edge and the shadow it casts (`PLANK`) on the board and on whatever hangs under it — so what scrolls up slides under the
+   * plank whole, where the veil faded it into the board.
+   */
+  readonly plank?: boolean;
   /**
    * Petition I64-c — the CSS font family the walnut's carved names are cut in (the host's sans: `600 10.5px <family>`, tracked 0.25 —
    * tray/names.ts `NAME`); the walnut's alone. Absent, the desk's own sans. A host that cuts its names itself lends its raster instead
@@ -102,6 +121,44 @@ export const WOOD_DRAWER = {
   bleed: { radius: 0, shadow: { room: { sigma: 10, alpha: 0.16 }, lamp: { sigma: 16, alpha: 0.1, push: 3 } } },
 } as const;
 
+/**
+ * Petition I66 — THE PLANK: the header of a wood board laid as a plank over it (`TrayOptions.plank`), the height of the header and
+ * the edge above it. Its wood is the board's own as the board lies unscrolled — so at rest the plank and the board are one face with
+ * no seam — and stays so while the board scrolls under it. Its SEAM comes in over the first `reveal` CSS px of scroll (`plankSeam`):
+ * its LOWER edge an eased quarter-round `edge` wide turned down, from the lamp, and its SHADOW on the board and on what hangs under
+ * it — soft, `alpha` black at its line and gone `reach` below (a smoothstep), with a CONTACT line, `contact` more, gone in
+ * `contactReach` — read off the honey teak reference of 2026-12-15 (its plank 50 tall, its shadow gone 10 under the line).
+ */
+export const PLANK = {
+  reveal: 12,
+  edge: 1.5,
+  shadow: { alpha: 0.25, reach: 11, contact: 0.12, contactReach: 1.5 },
+} as const;
+
+/**
+ * Petition I66 — how much of the plank's SEAM shows at a scroll (the board's shown scroll, CSS px): none at rest or pulled past its
+ * top, whole from `PLANK.reveal` on, eased between — the seam comes in as the board starts to slide under the plank.
+ */
+export function plankSeam(scroll: number): number {
+  const t = Math.min(Math.max(scroll / PLANK.reveal, 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Petition I66 — THE PLANK'S SHADOW `d` CSS px under its line (wood.wgsl `wood_plank`'s, on the CPU) with its seam at `seam`
+ * (`plankSeam`; whole by default): the black's alpha laid over the board and what hangs there — the soft shadow's smoothstep to `reach`
+ * and the contact line's to `contactReach`, times the seam; 0 above the line, where the plank itself is.
+ */
+export function plankShadow(d: number, seam = 1): number {
+  if (d < 0) return 0;
+  const S = PLANK.shadow;
+  const fade = (hi: number): number => {
+    const t = Math.min(Math.max(d / hi, 0), 1);
+    return 1 - t * t * (3 - 2 * t);
+  };
+  return seam * (S.alpha * fade(S.reach) + S.contact * fade(S.contactReach));
+}
+
 /** The drawer's outline as a board draws it: its top corners' radius, its edge's width, the edge's inner shadow, the shadows it casts (CSS px). */
 export interface TrayShape {
   readonly radius: number;
@@ -113,14 +170,19 @@ export interface TrayShape {
   };
 }
 
-/** Does the board run edge to edge (I64)? The walnut's, asked for: the hardboard never does. */
+/** Does the board run edge to edge (I64)? A wood's, asked for: the hardboard never does. */
 export function bleeds(opts: Pick<TrayOptions, "board" | "bleed"> = {}): boolean {
-  return opts.board === "walnut" && opts.bleed === true;
+  return woodBoard(opts.board) && opts.bleed === true;
 }
 
-/** The shape of the board a host names (I64): the hardboard's `DRAWER` numbers, or the walnut's (`WOOD_DRAWER`) — floating, or edge to edge. */
+/** Is the header a plank (I66)? A wood's, asked for: the hardboard's header is its veil. */
+export function planked(opts: Pick<TrayOptions, "board" | "plank"> = {}): boolean {
+  return woodBoard(opts.board) && opts.plank === true;
+}
+
+/** The shape of the board a host names (I64): the hardboard's `DRAWER` numbers, or a wood's (`WOOD_DRAWER`) — floating, or edge to edge. */
 export function shapeOf(opts: Pick<TrayOptions, "board" | "bleed"> = {}): TrayShape {
-  if (opts.board !== "walnut") return { radius: DRAWER.radius, edge: DRAWER.arris, inner: DRAWER.inner, shadow: DRAWER.shadow };
+  if (!woodBoard(opts.board)) return { radius: DRAWER.radius, edge: DRAWER.arris, inner: DRAWER.inner, shadow: DRAWER.shadow };
   const B = bleeds(opts) ? WOOD_DRAWER.bleed : WOOD_DRAWER;
   return { radius: B.radius, edge: WOOD_DRAWER.edge, inner: { alpha: 0, width: 0 }, shadow: B.shadow };
 }
@@ -174,8 +236,9 @@ export function drawerLay(vw: number, vh: number): { readonly x: number; readonl
  * `footFade` above the foot's line, the smoothstep down to 0 at it, 0 in the foot (`tray_veil`'s two quads, one law). The header lies
  * under the board's edge (`shape`, I64: the walnut's is 2 px; the hardboard's arris by default).
  */
-export function contentShown(rect: DrawerRect, y: number, foot = 0, footFade: number = DRAWER.fade, shape: Pick<TrayShape, "edge"> = { edge: DRAWER.arris }): number {
-  const t = Math.min(Math.max((y - rect.y - shape.edge - DRAWER.header) / DRAWER.fade, 0), 1);
+export function contentShown(rect: DrawerRect, y: number, foot = 0, footFade: number = DRAWER.fade, shape: Pick<TrayShape, "edge"> = { edge: DRAWER.arris }, plank = false): number {
+  const head = y - rect.y - shape.edge - DRAWER.header;
+  const t = plank ? (head >= 0 ? 1 : 0) : Math.min(Math.max(head / DRAWER.fade, 0), 1);
   const top = t * t * (3 - 2 * t);
   if (!(foot > 0)) return top;
   const line = rect.y + rect.h - foot;

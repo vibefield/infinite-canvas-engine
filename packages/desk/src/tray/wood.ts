@@ -9,8 +9,8 @@
 // with them, so the wood under the lay stays put while the view's width moves), and down the board the carry's whole row `R` and its
 // fraction `fy` (lattice.ts `pointAt`).
 
-import { type RGB, rgb, WALNUT } from "../theme";
-import { DRAWER } from "./drawer";
+import { type RGB, rgb, TEAK, WALNUT } from "../theme";
+import { DRAWER, type WoodBoard } from "./drawer";
 import { HASH_SIZE } from "./hash";
 import { DRILL } from "./lattice";
 import { TRAY_LOOK } from "./look";
@@ -45,21 +45,49 @@ function band(x: number, num: number, den: number, pitch: number): WoodBand {
   return { x, n: n / g, d: den / g };
 }
 
+/** A band as a look names it: `[across, num, den]` — cells a CSS px across, and `num/den` cells a CSS px down (I66). */
+export type WoodBandSpec = readonly [number, number, number];
+
 /**
  * The bands of a wood whose rings stand `ring` CSS px apart (a whole number) on a board of `pitch` CSS px a row — the reference's own
  * frequencies, each a CSS px down the board as a fraction: the drift's 1/250 and 3/250, the rings' noise 0.23 a ring, the rings, the
- * streaks' 6/25, the tone's 7/2000, the pores' 5/4.
+ * streaks' 6/25, the tone's 7/2000, the pores' 5/4. A grain of its own (I66, the teak's `WoodGrain`) names its drift, its streaks and its
+ * pores; the rest are the walnut's.
  */
-export function woodBands(ring: number, pitch: number): WoodBands {
+export function woodBands(ring: number, pitch: number, own?: Pick<WoodGrain, "drift" | "drift3" | "streak" | "pores">): WoodBands {
+  const of = (spec: WoodBandSpec | undefined, x: number, num: number, den: number): WoodBand => (spec === undefined ? band(x, num, den, pitch) : band(spec[0], spec[1], spec[2], pitch));
   return {
-    drift: band(0.0013, 1, 250, pitch),
-    drift3: band(0.0052, 3, 250, pitch),
+    drift: of(own?.drift, 0.0013, 1, 250),
+    drift3: of(own?.drift3, 0.0052, 3, 250),
     ringNoise: band(0.0007, 23, 100 * ring, pitch),
     rings: band(0, 1, ring, pitch),
-    streak: band(0.004, 6, 25, pitch),
+    streak: of(own?.streak, 0.004, 6, 25),
     tone: band(0.0016, 7, 2000, pitch),
-    pores: band(0.07, 5, 4, pitch),
+    pores: of(own?.pores, 0.07, 5, 4),
   };
+}
+
+/**
+ * I66 — A GRAIN OF ITS OWN (theme.ts `TEAK.grain`; the walnut has none): its drift's, streaks' and pores' bands, its pores' threshold,
+ * and its rings drawn as LINES — each ring's line at its own place across the ring (`jitter`, of a ring), `half` wide each side and
+ * `soft` more (CSS px), its strength `floor + span × mix(h, h², curve)` from its ring's hash `h`, broken along the grain by `breaks` on
+ * cells `breakAcross` a CSS px (wood.wgsl `wood_albedo`'s second arm).
+ */
+export interface WoodGrain {
+  readonly drift: WoodBandSpec;
+  readonly drift3: WoodBandSpec;
+  readonly streak: WoodBandSpec;
+  readonly pores: WoodBandSpec;
+  readonly poreFrom: number;
+  readonly poreTo: number;
+  readonly jitter: number;
+  readonly half: number;
+  readonly soft: number;
+  readonly floor: number;
+  readonly span: number;
+  readonly curve: number;
+  readonly breaks: number;
+  readonly breakAcross: number;
 }
 
 /** A wood's look as the walnut's pass and its twin read it: theme.ts's bytes parsed (sRGB 0…1), its figure, its bands on the drawer's pitch. */
@@ -78,6 +106,11 @@ export interface WoodLook {
   readonly seed: number;
   readonly offset: readonly [number, number];
   readonly bands: WoodBands;
+  /** A drilled hole's floor — in the board's shade, lit — and its wall's darkening — at the wall, at the middle (lattice.ts `DRILL`'s by default). */
+  readonly floor: readonly [number, number];
+  readonly wall: readonly [number, number];
+  /** I66 — the grain of its own (the teak's), or none: the walnut's rings, latewood at each ring's end. */
+  readonly grain: WoodGrain | null;
 }
 
 /** THE WALNUT (theme.ts `WALNUT`), as the pass and its twin read it. */
@@ -94,7 +127,34 @@ export const WALNUT_LOOK: WoodLook = {
   seed: WALNUT.seed,
   offset: WALNUT.offset,
   bands: woodBands(WALNUT.ring, DRAWER.pitch),
+  floor: DRILL.floor,
+  wall: DRILL.wall,
+  grain: null,
 };
+
+/** THE TEAK (theme.ts `TEAK`, petition I66), as the pass and its twin read it — the walnut's law, its own numbers, and its own grain. */
+export const TEAK_LOOK: WoodLook = {
+  early: rgb(TEAK.early.css),
+  late: rgb(TEAK.late.css),
+  pore: rgb(TEAK.pore.css),
+  share: TEAK.share,
+  pores: TEAK.pores,
+  ring: TEAK.ring,
+  warp: TEAK.warp,
+  tone: TEAK.tone,
+  streak: TEAK.streak,
+  seed: TEAK.seed,
+  offset: TEAK.offset,
+  bands: woodBands(TEAK.ring, DRAWER.pitch, TEAK.grain),
+  floor: TEAK.floor,
+  wall: TEAK.wall,
+  grain: TEAK.grain,
+};
+
+/** The look of a wood board by its name (I64, I66). */
+export function woodLook(board: WoodBoard): WoodLook {
+  return board === "teak" ? TEAK_LOOK : WALNUT_LOOK;
+}
 
 /** A band's row down the board: its whole cells `i` (an integer) and the fraction of one `f`, in [0, 1). */
 export interface WoodY {
@@ -175,14 +235,30 @@ export function woodAt(texels: Uint8Array, x: number, R: number, fy: number, fpx
   const ring = look.ring;
   const rn = noise(texels, gx * B.ringNoise.x, woodY(R, fy, dy, B.ringNoise, P), s + 3);
   const rc = woodY(R, fy, dy + 1.7 * ring * (rn - 0.5), B.rings, P);
-  const strength = 0.4 + 0.6 * texel(texels, rc.i + s + 5, 17, 0);
-  const aa = (fpx / ring) * 1.5;
-  const band = smoothstep(1 - 0.24 - aa, 1 - 0.24 * 0.4, rc.f) * (1 - smoothstep(1 - aa * 0.5, 1, rc.f)) * strength;
-  const late = mix(0.25, band, smoothstep(2.5, 6, ring / fpx));
+  const pn = noise(texels, gx * B.pores.x, woodY(R, fy, dy, B.pores, P), s + 91);
+  const G = look.grain;
+  let late: number;
+  let pore: number;
+  if (G === null) {
+    // the walnut's: latewood at each ring's end, every ring its own strength along its whole length; a few short pores
+    const strength = 0.4 + 0.6 * texel(texels, rc.i + s + 5, 17, 0);
+    const aa = (fpx / ring) * 1.5;
+    const band = smoothstep(1 - 0.24 - aa, 1 - 0.24 * 0.4, rc.f) * (1 - smoothstep(1 - aa * 0.5, 1, rc.f)) * strength;
+    late = mix(0.25, band, smoothstep(2.5, 6, ring / fpx));
+    pore = smoothstep(0.86, 0.97, pn) * smoothstep(0.55, 1.3, 1 / fpx) * (0.6 + 0.4 * late);
+  } else {
+    // I66, a grain of its own: each ring a LINE at its own place across the ring, its strength on a curve and broken along the grain
+    const h = texel(texels, rc.i + s + 5, 17, 0);
+    const broken = noise(texels, gx * G.breakAcross, { i: rc.i, f: 0 }, s + 211);
+    const strength = (G.floor + G.span * mix(h, h * h, G.curve)) * mix(1, smoothstep(0.3, 0.7, broken), G.breaks);
+    const c = 0.5 + G.jitter * (texel(texels, rc.i + s + 9, 29, 0) - 0.5);
+    const d = Math.abs(rc.f - c) * ring;
+    const band = (1 - smoothstep(G.half - 0.5 * fpx, G.half + G.soft + 0.5 * fpx, d)) * strength;
+    late = mix(0.25, band, smoothstep(2.5, 6, ring / fpx));
+    pore = smoothstep(G.poreFrom, G.poreTo, pn) * smoothstep(0.55, 1.3, 1 / fpx) * (0.6 + 0.4 * late);
+  }
   const st = fbm(texels, gx * B.streak.x, woodY(R, fy, dy, B.streak, P), s + 31, 3, 131, 5.3, 11.9) - 0.5;
   const tone = fbm(texels, gx * B.tone.x, woodY(R, fy, oy, B.tone, P), s + 57, 3, 131, 5.3, 11.9) - 0.5;
-  const pn = noise(texels, gx * B.pores.x, woodY(R, fy, dy, B.pores, P), s + 91);
-  const pore = smoothstep(0.86, 0.97, pn) * smoothstep(0.55, 1.3, 1 / fpx) * (0.6 + 0.4 * late);
   const out = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     let c = mix(look.early[i] as number, look.late[i] as number, late * look.share);

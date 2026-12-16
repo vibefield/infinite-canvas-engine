@@ -22,7 +22,7 @@ import { type MatFrame, MatUniforms, NOISE_SIZE } from "../mat/layout";
 import type { MatPass } from "../kit/view";
 import { lightValues } from "../mat/night";
 import type { GroundTheme } from "../theme";
-import { bleeds, DRAWER, type DrawerRect, drawerRect, shapeOf, type TrayOptions, WOOD_DRAWER } from "./drawer";
+import { bleeds, DRAWER, type DrawerRect, drawerRect, planked, shapeOf, type TrayOptions, WOOD_DRAWER, type WoodBoard, woodBoard } from "./drawer";
 import { carry, PEG } from "./lattice";
 import { HASH_SIZE, hashTexels } from "./hash";
 import { TrayUniforms } from "./layout";
@@ -75,7 +75,7 @@ export interface TrayLaid {
   readonly frac: number;
   readonly dim: number;
   readonly foot?: number;
-  readonly board?: "walnut";
+  readonly board?: WoodBoard;
   readonly edge?: number;
   readonly names?: number;
   /** The boxes the walnut kept its holes off this frame (I64-c, I64-f — screen CSS px): its names' first, then a host's clear rects. */
@@ -117,7 +117,7 @@ export class TrayPass {
   private woodGroup: GPUBindGroup | null = null;
   private woodBound = "";
   /** The board the last prepare laid (I64). */
-  private board: "hardboard" | "walnut" = "hardboard";
+  private board: "hardboard" | WoodBoard = "hardboard";
   private constructor(device: GPUDevice, mat: MatPass, pipelines: readonly [GPURenderPipeline, GPURenderPipeline], layout: GPUBindGroupLayout, wood: WalnutPass | null) {
     this.device = device;
     this.mat = mat;
@@ -164,15 +164,16 @@ export class TrayPass {
   prepare(view: View & { readonly dpr: number }, theme: GroundTheme, grid: GridConfig, frame: MatFrame | undefined, inputs: TrayFrameInputs): number {
     const P = DRAWER.pitch;
     const p = Math.min(Math.max(inputs.p, 0), 1);
-    const walnut = inputs.board === "walnut";
-    if (walnut && this.wood === null) throw new Error("[ice] tray: a walnut board needs its program — the ground's tray made from trayShaders(text, { walnut: true }) (petition I64)");
-    this.board = walnut ? "walnut" : "hardboard";
+    const walnut = woodBoard(inputs.board);
+    if (walnut && this.wood === null) throw new Error("[ice] tray: a wood board needs its program — the ground's tray made from trayShaders(text, { walnut: true }) (petitions I64, I66)");
+    const wood: WoodBoard | null = woodBoard(inputs.board) ? inputs.board : null;
+    this.board = wood ?? "hardboard";
     const bleed = bleeds(inputs);
     const rect = drawerRect(view.width, view.height, p, bleed);
     const { rowBase, frac } = carry(inputs.scroll, P);
     const foot = inputs.foot !== undefined && inputs.foot > 0 ? inputs.foot : 0;
     this.foot = foot;
-    const said = walnut ? { board: "walnut" as const, edge: WOOD_DRAWER.edge } : {};
+    const said = wood !== null ? { board: wood, edge: WOOD_DRAWER.edge } : {};
     if (p <= 0) {
       this.last = { rect, rowBase, frac, dim: 0, ...(foot > 0 ? { foot } : {}), ...said, ...(walnut ? { names: 0, keep: [] } : {}) };
       this.quads = 0;
@@ -210,7 +211,7 @@ export class TrayPass {
     this.tray.set(values);
     // the walnut's own (I64): its block, and its carved names where the frame draws its specimens
     // — and a host's clear rects (I64-f) on screen where the drawer is drawn this frame
-    const named = this.wood !== null && walnut ? this.wood.prepare({ dpr: view.dpr, bleed, atlas: inputs.names, specimens: inputs.specimens ?? [], clear: clearKeepOut(inputs.clear ?? [], rect) }, P) : 0;
+    const named = this.wood !== null && walnut ? this.wood.prepare({ dpr: view.dpr, ...(wood !== null ? { board: wood } : {}), bleed, plank: planked(inputs), scroll: inputs.scroll, atlas: inputs.names, specimens: inputs.specimens ?? [], clear: clearKeepOut(inputs.clear ?? [], rect) }, P) : 0;
     const gobo = grid.mat.gobo;
     const noise = frame?.noise ?? [0, 0];
     const light: Partial<Record<MatField, number | readonly number[]>> = {
@@ -239,7 +240,7 @@ export class TrayPass {
 
   /** A pipeline and the group, bound (the group remade when the mat's assets change) — the walnut's own group for its pipelines (I64). */
   private bind(pass: GPURenderPassEncoder, pipeline: GPURenderPipeline): void {
-    const wood = this.board === "walnut" ? this.wood : null;
+    const wood = this.board !== "hardboard" ? this.wood : null;
     if (wood !== null) {
       const own = wood.resources();
       const key = `${this.mat.assetVersion}|${own.made}`;
@@ -265,7 +266,7 @@ export class TrayPass {
    */
   draw(pass: GPURenderPassEncoder): void {
     if (this.quads === 0) return;
-    const wood = this.board === "walnut" ? this.wood : null;
+    const wood = this.board !== "hardboard" ? this.wood : null;
     pass.pushDebugGroup(wood !== null ? "tray/walnut" : "tray/pegboard");
     this.bind(pass, wood !== null ? wood.pipeline : this.pipeline);
     pass.draw(6, 1, 0, 0);
@@ -277,7 +278,7 @@ export class TrayPass {
    * them and the veil fades them as it fades the specimens), under the caller's scissor (the drawer's face) — one quad a name.
    */
   drawNames(pass: GPURenderPassEncoder): void {
-    const wood = this.board === "walnut" ? this.wood : null;
+    const wood = this.board !== "hardboard" ? this.wood : null;
     if (this.quads === 0 || wood === null || wood.named === 0) return;
     pass.pushDebugGroup("tray/walnut/names");
     this.bind(pass, wood.namesPipeline);
@@ -292,7 +293,7 @@ export class TrayPass {
    */
   drawVeil(pass: GPURenderPassEncoder): void {
     if (this.quads === 0) return;
-    const wood = this.board === "walnut" ? this.wood : null;
+    const wood = this.board !== "hardboard" ? this.wood : null;
     pass.pushDebugGroup(wood !== null ? "tray/walnut/veil" : "tray/pegboard/veil");
     this.bind(pass, wood !== null ? wood.veilPipeline : this.veilPipeline);
     pass.draw(this.foot > 0 ? 12 : 6, 1, 0, 0);

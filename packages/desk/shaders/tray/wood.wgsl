@@ -63,6 +63,9 @@ fn wood_fbm(ht: texture_2d<f32>, x0: f32, y0: WoodY, seed: u32, octaves: i32, ss
 // THE WOOD at a board point: rift-sawn, oiled and matte — the RINGS, thin bands of latewood at an uneven pitch, each its own strength
 // (the hash texture at its ring), wandering with the grain's drift; long STREAKS of colour along the grain; the board's slow TONE; open
 // PORES as short dashes along it, faded where a dash is under ~2 device px. sRGB, as the configured bytes are. `fpx`: CSS px a device px.
+// A GRAIN OF ITS OWN (I66, the teak's: `w.grain*`, src/tray/wood.ts `WoodGrain`; a line's half width > 0 marks it, all 0 none): each ring
+// drawn as a LINE at its own place across the ring, its strength on a curve and broken along the grain (a noise read along x at the
+// ring's own row), its pores at a threshold of their own. Without one, the walnut's rings, as the walnut drew them.
 fn wood_albedo(ht: texture_2d<f32>, t: TrayUniforms, w: WoodUniforms, x: f32, R: i32, fy: f32, fpx: f32) -> vec3f {
   let P = t.view.w;
   let s = u32(w.figure.w);
@@ -74,14 +77,31 @@ fn wood_albedo(ht: texture_2d<f32>, t: TrayUniforms, w: WoodUniforms, x: f32, R:
   let ring = w.early.w;
   let rn = wood_noise(ht, gx * w.bands[2].x, wood_y(R, fy, dy, w.bands[2], P), s + 3u);
   let rc = wood_y(R, fy, dy + 1.7 * ring * (rn - 0.5), w.bands[3], P);
-  let strength = 0.4 + 0.6 * textureLoad(ht, vec2u((u32(rc.i) + s + 5u) & 255u, 17u), 0).r;
-  let aa = fpx / ring * 1.5;
-  let band = smoothstep(1.0 - 0.24 - aa, 1.0 - 0.24 * 0.4, rc.f) * (1.0 - smoothstep(1.0 - aa * 0.5, 1.0, rc.f)) * strength;
-  let late = mix(0.25, band, smoothstep(2.5, 6.0, ring / fpx));
+  let pn = wood_noise(ht, gx * w.bands[6].x, wood_y(R, fy, dy, w.bands[6], P), s + 91u);
+  let h = textureLoad(ht, vec2u((u32(rc.i) + s + 5u) & 255u, 17u), 0).r;
+  var late: f32;
+  var pore: f32;
+  if (w.grain.y > 0.0) {
+    // I66, a grain of its own: each ring a LINE at its own place across the ring, its strength on a curve and broken along the grain
+    let g = w.grain;
+    let g2 = w.grain2;
+    let broken = wood_noise(ht, gx * g2.w, WoodY(rc.i, 0.0), s + 211u);
+    let strength = (g2.x + g2.y * mix(h, h * h, g2.z)) * mix(1.0, smoothstep(0.3, 0.7, broken), g.w);
+    let c = 0.5 + g.x * (textureLoad(ht, vec2u((u32(rc.i) + s + 9u) & 255u, 29u), 0).r - 0.5);
+    let d = abs(rc.f - c) * ring;
+    let band = (1.0 - smoothstep(g.y - 0.5 * fpx, g.y + g.z + 0.5 * fpx, d)) * strength;
+    late = mix(0.25, band, smoothstep(2.5, 6.0, ring / fpx));
+    pore = smoothstep(w.grain3.x, w.grain3.y, pn) * smoothstep(0.55, 1.3, 1.0 / fpx) * (0.6 + 0.4 * late);
+  } else {
+    // the walnut's: latewood at each ring's end, every ring its own strength along its whole length; a few short pores
+    let strength = 0.4 + 0.6 * h;
+    let aa = fpx / ring * 1.5;
+    let band = smoothstep(1.0 - 0.24 - aa, 1.0 - 0.24 * 0.4, rc.f) * (1.0 - smoothstep(1.0 - aa * 0.5, 1.0, rc.f)) * strength;
+    late = mix(0.25, band, smoothstep(2.5, 6.0, ring / fpx));
+    pore = smoothstep(0.86, 0.97, pn) * smoothstep(0.55, 1.3, 1.0 / fpx) * (0.6 + 0.4 * late);
+  }
   let st = wood_fbm(ht, gx * w.bands[4].x, wood_y(R, fy, dy, w.bands[4], P), s + 31u, 3, 131u, vec2f(5.3, 11.9)) - 0.5;
   let tone = wood_fbm(ht, gx * w.bands[5].x, wood_y(R, fy, oy, w.bands[5], P), s + 57u, 3, 131u, vec2f(5.3, 11.9)) - 0.5;
-  let pn = wood_noise(ht, gx * w.bands[6].x, wood_y(R, fy, dy, w.bands[6], P), s + 91u);
-  let pore = smoothstep(0.86, 0.97, pn) * smoothstep(0.55, 1.3, 1.0 / fpx) * (0.6 + 0.4 * late);
   var col = mix(w.early.rgb, w.late.rgb, late * w.late.w);
   col *= 1.0 + w.figure.z * 2.0 * st;
   col *= 1.0 + w.figure.y * 2.0 * tone;
@@ -202,24 +222,62 @@ fn wood_drawer(u: MatUniforms, t: TrayUniforms, w: WoodUniforms, frag: vec2f, no
   return wood_inside(ht, u, t, w, p, fpx, o, bn.y, open) * cover + under * (1.0 - cover);
 }
 
+// THE PLANK (petition I66): the header laid as a plank of the same wood OVER the board — its wood the board's own as the board lies
+// unscrolled, so at rest the plank and the board are one face with no seam, and still while the board scrolls under it, so what
+// scrolls up slides under it whole. From the board's top edge to its LINE (the header's foot, `line`): the board's face and top edge
+// as they lie unscrolled (`wood_inside` on the block with its carry at 0, no hole); its SEAM (`w.plank2.z`: 0 at rest … 1 once the
+// board has scrolled `PLANK.reveal`) — its lower edge an eased quarter-round `w.plank2.y` wide turned down, from the lamp, and under
+// the line its SHADOW on the board and on what hangs there, black at `w.plank.y` at the line and gone `w.plank.z` under it, with a
+// CONTACT line, `w.plank.w` more, gone in `w.plank2.x`. Premultiplied, the plank over its shadow across the line's pixel. `o`: the
+// outline's distance at `p` (< 0 inside).
+fn wood_plank(ht: texture_2d<f32>, u: MatUniforms, t: TrayUniforms, w: WoodUniforms, p: vec2f, fpx: f32, o: f32, noise: f32, line: f32) -> vec4f {
+  let d = p.y - line;
+  let seam = w.plank2.z;
+  let shadow = seam * (w.plank.y * (1.0 - smoothstep(0.0, w.plank.z, d)) + w.plank.w * (1.0 - smoothstep(0.0, w.plank2.x, d)));
+  let under = vec4f(0.0, 0.0, 0.0, select(0.0, shadow, d >= 0.0));
+  let cov = clamp(0.5 - d / fpx, 0.0, 1.0);
+  if (cov <= 0.0) { return under; }
+  // the board as it lies unscrolled: the plank's wood, still
+  var t0 = t;
+  t0.rowBase = 0;
+  t0.frac = 0.0;
+  var col = wood_inside(ht, u, t0, w, p, fpx, o, noise, 0.0);
+  // its lower edge, turned from the lamp as the seam comes in
+  let lo = clamp(1.0 + d / max(w.plank2.y, 1.0e-3), 0.0, 1.0) * seam;
+  if (lo > 0.0) {
+    let s = 0.9 * lo * lo;
+    let b = wood_point(t0, p);
+    col = vec4f(wood_lit(u, t0, wood_albedo(ht, t0, w, b.x, b.R, b.fy, fpx), vec3f(0.0, s, sqrt(max(1.0 - s * s, 0.0))), noise), 1.0);
+  }
+  return col * cov + under * (1.0 - cov);
+}
+
 // THE VEIL (tray.wgsl `tray_veil`'s law): the PLAIN board — the wood with no hole — and its edge, laid OVER everything the drawer holds,
 // whole in the header and fading out over the ramp below it; with a host's foot inset (I21) the same mirrored at the board's foot. Only
-// pixels wholly inside the outline (its antialiased rim is the drawer's).
+// pixels wholly inside the outline (its antialiased rim is the drawer's). Under a PLANK (I66, `w.plank.x`) the header is the plank's
+// and its shadow's (`wood_plank`), and only the foot is the veil's.
 fn wood_veil(u: MatUniforms, t: TrayUniforms, w: WoodUniforms, frag: vec2f, noise_tex: texture_2d<f32>, noise_samp: sampler, ht: texture_2d<f32>) -> vec4f {
   let p = frag / t.view.z;
   let fpx = 1.0 / t.view.z;
   let foot = t.rect.y + t.shape.y + t.fade.y;
-  var a = 1.0 - smoothstep(foot, foot + t.fade.x, p.y);
+  let plank = w.plank.x > 0.5;
+  var a = select(1.0 - smoothstep(foot, foot + t.fade.x, p.y), 0.0, plank);
   if (t.fade.z > 0.0) {
     let line = t.rect.y + t.rect.w - t.fade.z;
     var bottom = step(line, p.y);
     if (t.fade.w > 0.0) { bottom = smoothstep(line - t.fade.w, line, p.y); }
     a = max(a, bottom);
   }
-  if (a <= 0.0) { return vec4f(0.0); }
   let o = tray_outline(t, p);
   if (o > -0.5 * fpx) { return vec4f(0.0); }
+  let head = plank && (p.y < foot + max(w.plank.z, w.plank2.x) + fpx);
+  if ((a <= 0.0) && !head) { return vec4f(0.0); }
   var bn = vec3f(0.5);
   if (u.night.x > 0.0) { bn = textureSampleLevel(noise_tex, noise_samp, frag * u.noise.z + u.noise.xy, 0.0).rgb; }
+  if (head) {
+    let top = wood_plank(ht, u, t, w, p, fpx, o, bn.y, foot);
+    if (a <= 0.0) { return top; }
+    return top + wood_inside(ht, u, t, w, p, fpx, o, bn.y, 0.0) * a * (1.0 - top.a);
+  }
   return wood_inside(ht, u, t, w, p, fpx, o, bn.y, 0.0) * a;
 }

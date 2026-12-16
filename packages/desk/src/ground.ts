@@ -71,7 +71,7 @@ import type { MarksShaders } from "./marks/shaders";
 import { type TrayFrameInputs, TrayPass } from "./tray/pass";
 import type { TrayShaders } from "./tray/shaders";
 import { facePresent, type TrayCarriedFrame, TraySlots } from "./tray/specimens";
-import { bleeds, DRAWER, drawerRect, shapeOf } from "./tray/drawer";
+import { bleeds, DRAWER, drawerRect, shapeOf, woodBoard } from "./tray/drawer";
 import { boxOfPortal, chainOf, intersectBox, PORTAL_CHAIN, scissorOf, type Presentation } from "./nav/portal";
 import type { GroundTheme } from "./theme";
 
@@ -872,7 +872,7 @@ export function prepareFrame(encoder: GPUCommandEncoder, root: SlotSet, pool: Sl
   const tray: DrawSlot[] = [];
   const specimens = inputs.tray?.specimens;
   if (specimens !== undefined && specimens.length > 0 && traySlots !== undefined && inputs.tray !== undefined) {
-    const present = facePresent({ rect: trayRectOf(inputs), scroll: inputs.tray.scroll, ...(inputs.tray.foot !== undefined ? { foot: inputs.tray.foot } : {}), ...(inputs.tray.board === "walnut" ? { shape: shapeOf(inputs.tray) } : {}) }, inputs.view.height);
+    const present = facePresent({ rect: trayRectOf(inputs), scroll: inputs.tray.scroll, ...(inputs.tray.foot !== undefined ? { foot: inputs.tray.foot } : {}), ...(woodBoard(inputs.tray.board) ? { shape: shapeOf(inputs.tray) } : {}) }, inputs.view.height);
     for (const f of specimens) {
       const slot = traySlots.get(f.type, f.kind);
       if (slot === undefined) continue;
@@ -1391,7 +1391,7 @@ export class Ground {
 /** The specimens' name tags this frame (K5a): each label centred under its specimen, in screen px — the hardboard's tape; the walnut carves its names instead (I64-c). */
 export function tagsOf(tray: TrayFrameInputs | undefined): { readonly label: string; readonly x: number; readonly y: number }[] {
   const P = DRAWER.pitch;
-  if (tray?.board === "walnut") return [];
+  if (woodBoard(tray?.board)) return [];
   return (tray?.specimens ?? []).map((f) => ({ label: f.label, x: (f.screen.x0 + f.screen.x1) / 2, y: f.screen.y1 + 0.45 * P }));
 }
 

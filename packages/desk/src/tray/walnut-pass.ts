@@ -9,11 +9,11 @@
 import { bindLayout, renderPipeline, storageBuffer, uniformBuffer } from "../engine/pipeline";
 import { type ComposeOptions, compile, compose } from "../engine/shader";
 import type { StructBuffer } from "../engine/struct";
-import { WOOD_DRAWER } from "./drawer";
+import { DRAWER, PLANK, plankSeam, WOOD_DRAWER, type WoodBoard } from "./drawer";
 import { DRILL } from "./lattice";
 import { TrayNameStruct, WoodUniforms } from "./layout";
-import { type KeepOut, NAME_LOOK, nameKeepOut, type NamesAtlas, namesOf } from "./names";
-import { WALNUT_LOOK, type WoodBand } from "./wood";
+import { type KeepOut, nameKeepOut, nameLook, type NamesAtlas, namesOf } from "./names";
+import { type WoodBand, woodLook } from "./wood";
 
 type WoodField = (typeof WoodUniforms.fields)[number][0];
 type NameField = (typeof TrayNameStruct.fields)[number][0];
@@ -32,7 +32,13 @@ const FIRST = 16;
 /** What the walnut's frame is handed: the device ratio, whether it runs edge to edge, the names' atlas and the specimens as drawn, a host's clear boxes. */
 export interface WalnutFrame {
   readonly dpr: number;
+  /** The wood (I64, I66): the walnut's look or the teak's — one program, the block's bytes. Absent, the walnut. */
+  readonly board?: WoodBoard;
   readonly bleed: boolean;
+  /** The header laid as a plank over the board (I66 — `TrayOptions.plank`), where the veil faded the board's top. */
+  readonly plank?: boolean;
+  /** The board's shown scroll (CSS px): the plank's seam comes in over its first `PLANK.reveal` (I66). */
+  readonly scroll?: number;
   readonly atlas?: NamesAtlas | undefined;
   readonly specimens: readonly { readonly label: string; readonly screen: { readonly x0: number; readonly x1: number; readonly y1: number } }[];
   readonly clear?: readonly KeepOut[];
@@ -112,21 +118,32 @@ export class WalnutPass {
     this.place(placed.map((n) => ({ at: [n.cx * frame.dpr - n.cell.ax * k, n.cy * frame.dpr - n.cell.ay * k, n.cell.w * k, n.cell.h * k], cell: [n.cell.x, n.cell.y, 1 / k, 0] })), boxes);
     this.placed = placed.length;
     this.boxes = boxes;
-    const look = WALNUT_LOOK;
+    const board = frame.board ?? "walnut";
+    const look = woodLook(board);
+    const name = nameLook(board);
+    const plank = frame.plank === true;
     const B = look.bands;
+    const G = look.grain;
     const atlas = this.atlas;
     const values: Partial<Record<WoodField, number | readonly number[]>> = {
       early: [...look.early, look.ring], late: [...look.late, look.share], pore: [...look.pore, look.pores],
       figure: [look.warp, look.tone, look.streak, look.seed],
       offset: [look.offset[0], look.offset[1], WOOD_DRAWER.edgeLight, 0],
       bands: [B.drift, B.drift3, B.ringNoise, B.rings, B.streak, B.tone, B.pores].flatMap(bandValues),
-      // the first drilled row: the least whose centre, (row + ½) pitches down, lies at or below the header and its fade
-      drill: [DRILL.radius, DRILL.chamfer, DRILL.depth, Math.ceil(DRILL.top / pitch - 0.5)],
+      // the first drilled row: the least whose centre, (row + ½) pitches down, lies at or below the header and its fade — under a
+      // plank (I66), the least whose chamfer clears the plank's line by the drill's air
+      drill: [DRILL.radius, DRILL.chamfer, DRILL.depth, Math.ceil((plank ? DRAWER.header + WOOD_DRAWER.edge + DRILL.radius + DRILL.chamfer + DRILL.air : DRILL.top) / pitch - 0.5)],
       drill2: [frame.bleed ? -1 : DRILL.margin, 0, 0, 0],
-      floor: [DRILL.floor[0], DRILL.floor[1], DRILL.wall[0], DRILL.wall[1]],
+      floor: [look.floor[0], look.floor[1], look.wall[0], look.wall[1]],
       names: [atlas?.width ?? 1, atlas?.height ?? 1, boxes.length, 0],
-      ink: [...NAME_LOOK.ink, NAME_LOOK.cover],
-      carve: [NAME_LOOK.cut, NAME_LOOK.relief, 0, 0],
+      ink: [...name.ink, name.cover],
+      carve: [name.cut, name.relief, 0, 0],
+      plank: [plank ? 1 : 0, PLANK.shadow.alpha, PLANK.shadow.reach, PLANK.shadow.contact],
+      plank2: [PLANK.shadow.contactReach, PLANK.edge, plank ? plankSeam(frame.scroll ?? 0) : 0, 0],
+      // a grain of its own (I66, the teak's), or none — all 0, the walnut's rings
+      grain: G === null ? [0, 0, 0, 0] : [G.jitter, G.half, G.soft, G.breaks],
+      grain2: G === null ? [0, 0, 0, 0] : [G.floor, G.span, G.curve, G.breakAcross],
+      grain3: G === null ? [0, 0, 0, 0] : [G.poreFrom, G.poreTo, 0, 0],
     };
     this.block.set(values);
     const bytes = this.block.view();

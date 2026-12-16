@@ -44,6 +44,11 @@ export const WoodUniforms = defineStruct("WoodUniforms", [
   ["names", "vec4f"],           // I64-c: the names' atlas (texels, w and h); the boxes no hole is drilled in (their count); —
   ["ink", "vec4f"],             // the carved names' fill (sRGB), its share of the cover
   ["carve", "vec4f"],           // the cut's depth (the wood darkened under the cover), its walls' relief; —, —
+  ["plank", "vec4f"],           // I66: the plank (1 laid, 0 the veil), its shadow's alpha at its line, the shadow's reach (CSS px), the contact's alpha
+  ["plank2", "vec4f"],          // I66: the contact's reach, the plank's lower edge (CSS px), its seam (0 at rest … 1, `plankSeam`), —
+  ["grain", "vec4f"],           // I66: a grain of its own (tray/wood.ts `WoodGrain`; all 0 — none, the walnut's rings): its lines' jitter, half width, soft edge, breaks
+  ["grain2", "vec4f"],          // I66: its lines' strength — floor, span, curve —; the breaks' cells a CSS px across
+  ["grain3", "vec4f"],          // I66: its pores' threshold, from and to; —, —
 ]);
 
 /**
