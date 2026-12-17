@@ -10,6 +10,7 @@
 // zooms by exp(−Δ · 0.01) about the pointer, a bare drag marquees, Space-drag pans; a click on the bare mat
 // deselects. D4a (*Marks on the Mat*, the desk's chrome on the GPU): a selection wears BRACKETS (the marks pass) and its
 // note no ring; the screen-space selection menu stands 10 px above them and steps aside during a drag, back 200 ms after;
+// a note's menu offers its own PEN past the app's Send, the four in their colours, one taken in one undo step (petition I67);
 // a snap lights the laser along the aligned edge; the vellum draws, touches, then folds onto the union; a taped note refuses
 // a drag with a 2 px give (its Position never moves) and the vellum passes over it; ⌘⇧L tapes and lifts; inside a mini mat
 // entered by a double-click, a selected note's brackets stand where the entered camera draws it.
@@ -223,7 +224,31 @@ try {
   const cx11 = (anchor11.box.x0 + anchor11.box.x1) / 2;
   check(menu11 !== null && menu11.visible === "true" && menu11.opacity === 1, `the selection menu shows (opacity ${menu11?.opacity})`);
   check(near(menu11.bar.y1, anchor11.box.y0 - 10, 1.01) && near((menu11.bar.x0 + menu11.bar.x1) / 2, cx11, 1.01), `it stands 10 px above the brackets, centred: its foot at ${menu11.bar.y1.toFixed(1)} vs ${(anchor11.box.y0 - 10).toFixed(1)}, its middle ${((menu11.bar.x0 + menu11.bar.x1) / 2).toFixed(1)} vs ${cx11.toFixed(1)}`);
-  check(await q(`[...document.querySelectorAll("[data-ice-selection-menu] [data-act]")].map((b) => b.dataset.act).join() === "send,duplicate,tape,more,delete"`), "its acts: the app's Send first, then Duplicate · Tape · More, Delete last");
+  // the kind's own acts stand first among the main ones (K8a), and a note has one on the selection: its PEN (petition I67) — its words'
+  // acts are the words' row's, never this one's
+  const acts11 = await q(`[...document.querySelectorAll("[data-ice-selection-menu] [data-act]")].map((b) => b.dataset.act)`);
+  check(acts11.join() === "send,kind.pen,duplicate,tape,more,delete", `its acts: the app's Send first, then the note's own Pen, Duplicate · Tape · More, Delete last (${acts11.join(" · ")})`);
+
+  // --- 11b. THE NOTE'S PEN (petition I67): its press lists the desk's four, each in a colour of its own, the one the note is written in
+  //     marked; one taken writes the note in it — in ONE undo step, the selection kept — and ⌘Z gives the old one back
+  const penOf = async () => (await entity(b)).props.pen;
+  const pens = () => q(`[...document.querySelectorAll('[data-ice-selection-menu] [data-choices="pen"] [data-choice]')].map((el) => ({ id: el.dataset.choice, marked: el.getAttribute("aria-checked") === "true", colour: el.querySelector("i")?.style.background ?? "" }))`);
+  const pen0 = await penOf();
+  await q(`document.querySelector('[data-ice-selection-menu] [data-act="kind.pen"]').click()`);
+  await sleep(100);
+  const pens0 = await pens();
+  const colours = new Set(pens0.map((p) => p.colour));
+  check(pens0.map((p) => p.id).join() === "felt,ball,fountain,red" && pens0.filter((p) => p.marked).map((p) => p.id).join() === pen0 && colours.size === 4 && !colours.has(""), `the Pen lists the desk's four, each in its colour, the note's own marked: ${pens0.map((p) => `${p.id}${p.marked ? " ✓" : ""} ${p.colour || "no colour"}`).join(" · ")} (the note's: ${pen0})`);
+  await q(`document.querySelector('[data-ice-selection-menu] [data-choices="pen"] [data-choice="red"]').click()`);
+  await sleep(100);   // the act's transaction lands at the next sync
+  await settle();
+  const pen1 = await penOf();
+  const kept11 = (await q("window.__desk.selection()")).join() === String(b) && (await pens()).length === 0;
+  await key("z", "KeyZ", 90, META);
+  await sleep(100);
+  await settle();
+  const pen2 = await penOf();
+  check(pen0 === "fountain" && pen1 === "red" && kept11 && pen2 === pen0, `red taken: ${pen0} → ${pen1}, the list closed and the note still selected (${kept11}); one ⌘Z gives ${pen2} back`);
 
   // --- 12. a drag: the menu steps aside at once and returns 200 ms after the hand lets go (80 px straight up — a note let go
   //     overlapping the mini mat below (its top at y 320) would be CONSUMED into it, core's law)
@@ -702,6 +727,23 @@ try {
       const [p0, p1] = [decodePng(Buffer.from(before, "base64")), decodePng(Buffer.from(after, "base64"))];
       for (let i = 0; i < Math.min(p0.rgba.length, p1.rgba.length); i += 4) if (p0.rgba[i] !== p1.rgba[i] || p0.rgba[i + 1] !== p1.rgba[i + 1] || p0.rgba[i + 2] !== p1.rgba[i + 2]) differ++;
     }
+
+    // --- 18. AN OBJECT TRIED ON (petition I68 — a person points at a setting and the object shows it before they choose): over the same
+    //     pinned still, the showcase's mini mat tried on in charcoal is DRAWN in it — and that is all: its own vinyl stands, no commit
+    //     leaves the tab — and, taken off, the still is the one before, byte for byte
+    const vinyl = async () => (await entity(show.mat)).props.vinyl;
+    const worn = await vinyl();
+    const commits18 = await q("window.__desk.room.commits()");
+    await q(`window.__desk.handle.tryOn([${show.mat}], { vinyl: "charcoal" }); 0`);
+    await settle();
+    const triedStill = await shot();
+    const triedVinyl = await vinyl();
+    await q("window.__desk.handle.tryOn([], null); 0");
+    await settle();
+    const offStill = await shot();
+    const wrote = (await q("window.__desk.room.commits()")) - commits18;
+    check(worn === "sage" && triedStill !== after && triedVinyl === worn && offStill === after && wrote === 0,
+      `I68 — the mini mat tried on in charcoal: the still ${triedStill !== after ? "shows it" : "is as it was"}, its own vinyl ${triedVinyl} (${worn} before), ${wrote} commits; taken off, the still ${offStill === after ? "byte-identical to the one before" : "differs from the one before"}`);
     await q("window.__desk.pinMat(null)");
     const pressed = presses.map((x) => x.join("/")).join(" ");
     check(pressed === "2/2 2/2 1/4 1/4" && after === before && b.commits === a.commits && b.camera.x === a.camera.x && b.camera.y === a.camera.y && b.camera.zoom === a.camera.zoom

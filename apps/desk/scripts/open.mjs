@@ -10,7 +10,8 @@
 // ⌘-wheel in past 0.72× (and the rest of that gesture MUTED: the desk's camera stands through its tail, a control past the mute),
 // two taps on the object; the keyboard: Tab to the notebook, ⏎ opens, Esc lands it with the selection back; and THE COST (design-015
 // §11.4): frames drawn back to back — a copy remade each frame, the hand alone over the standing copy, the rest frame — ms each.
-// And THE WHITEBOARD IN HAND (D3t-a): the held bar's tools live and the marker in hand marked (only it), the marker taken up, the
+// And THE WHITEBOARD IN HAND (D3t-a): the held bar's tools, dim where there is nothing for them — the wipe on a clean board, redo with no
+// step ahead (petition I67) — the tip a list of three and the wipe a press, and the marker in hand marked (only it), the marker taken up, the
 // pen shown over the melamine with the OS cursor hidden, a stroke by hand — pressed mid-stroke, ONE timed child at the lift, the
 // raster's ink under its path, adopted (no replay) — `3` · ⌘Z · ⇧⌘Z · the bar's undo and redo · `t` · `e` (the marker laid down,
 // the eraser rubbing a stroke away) · two taps are two dots · ⌘⌫ and its undo · the marker laid down in the last ink, and the
@@ -253,9 +254,15 @@ try {
   await dbl(700, 300);
   check(await settledInHand(), "a double-click on the whiteboard picks it up");
   await sleep(400);
-  const barOf = () => q("(() => { const el = document.querySelector('[data-ice-selection-menu]'); return { tools: [...el.querySelectorAll('[data-tool]')].map((b) => b.dataset.tool), hot: [...el.querySelectorAll('[data-tool][aria-pressed=\"true\"]')].map((b) => b.dataset.tool), dim: el.querySelectorAll('[data-tool].is-dim').length }; })()");
+  const barOf = () => q("(() => { const el = document.querySelector('[data-ice-selection-menu]'); return { tools: [...el.querySelectorAll('[data-tool]')].map((b) => b.dataset.tool), hot: [...el.querySelectorAll('[data-tool][aria-pressed=\"true\"]')].map((b) => b.dataset.tool), dim: [...el.querySelectorAll('[data-tool].is-dim[aria-disabled=\"true\"]')].map((b) => b.dataset.tool) }; })()");
+  const dimIs = (ids) => until(async () => (await barOf()).dim.join() === ids.join(), 1500);
+  const press = (tool) => q(`document.querySelector('[data-ice-selection-menu] [data-tool="${tool}"]').click()`);
   const bar1 = await barOf();
-  check(JSON.stringify(bar1.tools) === JSON.stringify(["marker:black", "marker:blue", "marker:red", "marker:green", "eraser", "undo", "redo"]) && bar1.dim === 0, `the held bar's tools are live: ${bar1.tools.join(" · ")} (${bar1.dim} dim)`);
+  // nine since petition I67: the tip and the wipe, on keys alone before, stand between the eraser and the history. A tool with nothing to
+  // do NOW is dim: on a board just laid down the WIPE (no ink on it) and REDO (no step ahead) — and not UNDO: the history is the
+  // document's, not the board's, and its last step is the board's own laying down (`__desk.spawn` is one undoable transaction)
+  check(JSON.stringify(bar1.tools) === JSON.stringify(["marker:black", "marker:blue", "marker:red", "marker:green", "eraser", "tip", "wipe", "undo", "redo"]), `the held bar's tools: ${bar1.tools.join(" · ")}`);
+  check(bar1.dim.join() === "wipe,redo", `on a clean board the wipe and redo have nothing to do and are dim, every other tool live (dim: ${bar1.dim.join(" · ") || "none"})`);
   check(JSON.stringify(bar1.hot) === JSON.stringify(["marker:blue"]), `the marker in hand is marked — the cap's blue, and only it (${bar1.hot.join(", ")})`);
   const wf = (await hand()).frame;
   // the melamine's top-left on the desk is (700 − 240 + 9, 300 − 160 + 9); in hand a desk point is at the frame's centre + (p − c)·s
@@ -295,6 +302,7 @@ try {
   const inner1 = s1.points.slice(2, -2);
   const ink1 = await tab.evaluate(`window.__desk.kinds.inkAt(${wb}, ${JSON.stringify(inner1)})`, { awaitPromise: true, timeoutMs: 15000 });
   check(ink1?.alpha.every((a) => a > 96) === true, `the raster's ink under the path: coverage ${ink1?.alpha.slice(0, 6).join(", ")}… (every sample > 96 of 255)`);
+  check(await dimIs(["redo"]), `ink on the board: the wipe comes live, redo alone still dim (dim: ${(await barOf()).dim.join(" · ") || "none"})`);
   // `3` — the red marker: the hot slot follows; a second stroke, red
   await key("3", "Digit3", 51);
   const hotIs = (id) => until(async () => JSON.stringify((await barOf()).hot) === JSON.stringify([id]), 1000);
@@ -304,6 +312,7 @@ try {
   // the history is the document's
   await key("z", "KeyZ", 90, META);
   check(await until(async () => (await rows()).length === 1, 1000), "⌘Z removes the last stroke (the child entity goes)");
+  check(await dimIs([]), `…and the bar's Redo comes live: a step ahead now (dim: ${(await barOf()).dim.join(" · ") || "none"})`);
   await key("z", "KeyZ", 90, META | 8);
   check(await until(async () => (await rows()).length === 2, 1000), "⇧⌘Z restores it");
   await q("document.querySelector('[data-tool=\"undo\"]').click()");
@@ -314,6 +323,15 @@ try {
   const tip0 = (await q(`window.__desk.entity(${wb})`)).props.tip;
   await key("t", "KeyT", 84);
   check(await until(async () => (await q(`window.__desk.entity(${wb})`)).props.tip === "chisel", 1000), `\`t\` turns the tip: ${tip0} → chisel`);
+  // the tip from the bar (petition I67): a list of the three, each drawn as it lays a line, the one it has marked; one taken by name
+  const tips = () => q("[...document.querySelectorAll('[data-ice-selection-menu] [data-choices=\"tip\"] [data-choice]')].map((b) => ({ id: b.dataset.choice, marked: b.getAttribute('aria-checked') === 'true', drawing: b.querySelector('svg path')?.getAttribute('d') ?? '' }))");
+  await press("tip");
+  await until(async () => (await tips()).length > 0, 1000);
+  const tips1 = await tips();
+  const drawings = new Set(tips1.map((t) => t.drawing));
+  check(tips1.map((t) => t.id).join() === "fine,bullet,chisel" && tips1.filter((t) => t.marked).map((t) => t.id).join() === "chisel" && drawings.size === 3 && !drawings.has(""), `the bar's Tip lists ${tips1.map((t) => `${t.id}${t.marked ? " ✓" : ""}`).join(" · ")}, each its own drawing (${drawings.size})`);
+  await q(`document.querySelector('[data-ice-selection-menu] [data-choices="tip"] [data-choice="${tip0}"]').click()`);
+  check(await until(async () => (await q(`window.__desk.entity(${wb})`)).props.tip === tip0 && (await tips()).length === 0, 1000), `…and one taken is the marker's, the list closed: chisel → ${tip0}`);
   // `e` — the eraser: the marker laid down, the eraser rubbing at the hand; a rub across the first stroke erases it
   await key("e", "KeyE", 69);
   check(await hotIs("eraser"), "`e` takes the eraser — marked");
@@ -340,6 +358,11 @@ try {
   // the replay lands at the next frame's record: wait for it
   const back = await until(async () => { unwiped = await tab.evaluate(`window.__desk.kinds.inkAt(${wb}, [])`, { awaitPromise: true, timeoutMs: 15000 }); return (await rows()).length === 5 && unwiped?.inked > 0; }, 1500);
   check(back, `⌘Z brings the ink back (${unwiped?.inked} inked texels)`);
+  // the same wipe by its press on the bar (petition I67): one `wipe` child, and with nothing left on the board the wipe is dim again
+  await press("wipe");
+  check(await until(async () => { const r = await rows(); return r.length === 6 && r[5].tool === "wipe"; }, 1000) && (await dimIs(["wipe", "redo"])), `the bar's Wipe does the same, and is dim once the board is clean (dim: ${(await barOf()).dim.join(" · ") || "none"})`);
+  await key("z", "KeyZ", 90, META);
+  check(await until(async () => (await rows()).length === 5, 1000) && (await dimIs([])), "…⌘Z again: the ink is back, the wipe live with it");
   // put down: the marker lies down in the ink last used; the keys are the board's only while held
   await key("Escape", "Escape", 27);
   check(await landed(), "Esc puts the board down");
@@ -348,6 +371,9 @@ try {
   await key("2", "Digit2", 50);
   await sleep(200);
   check((await q(`window.__desk.entity(${wb})`)).props.cap === "red" && (await rows()).length === 5, "on the desk `2` is nobody's: the tools' keys route only while held");
+  // on the desk the selected board keeps one act of its own, the wipe — live, for there is ink on it (petition I67)
+  const deskActs = () => q("[...document.querySelectorAll('[data-ice-selection-menu] [data-act]')].map((b) => `${b.dataset.act}${b.classList.contains('is-dim') ? ' (dim)' : ''}`)");
+  check(await until(async () => (await deskActs()).join() === "send,kind.wipe,duplicate,tape,more,delete", 1500), `put down, the board's menu offers its Wipe past Send, live (${(await deskActs()).join(" · ")})`);
   await settle();
 
   // ---- 12. THE NOTEBOOK IN HAND (D3t-b): open-notebook.mjs
