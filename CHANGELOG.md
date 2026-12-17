@@ -6,6 +6,13 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.28.0] — 2026-12-17
+
+**An act's settings on a bar, and an object tried on (petitions I67 and I68), released on `latest`.** A choice says how it is
+drawn, what the button that takes it says, and what it would make of the object; a held action that is on or off says which;
+and `handle.tryOn` draws objects as if their props read what it is handed, until the next call, with nothing written. The
+note, the mini mat and the whiteboard offer their own settings as acts. An act that declares none of it is as it was.
+
 ### Added
 
 <!-- petitions I67 and I68 — what a bar shows of an act, and an object tried on (2026-12-16; VibeField) -->
@@ -24,7 +31,7 @@ All notable changes to ICE are documented here. The format follows
 - **THE REFERENCE OBJECTS' OWN SETTINGS AS ACTS (`/desk/objects`, `/desk/kit`)** (petition I67). The note offers its own pen on
   the selection (`sheetPenAct()` — the kit's, for any object with a pen prop; `SHEET_PEN_ACT`, `inkChoiceColours`). The mini
   mat's vinyl is a choice of the three, taken for every selected mat in one undo step; its key still steps it. The whiteboard
-  offers its wipe on the desk (`BOARD_ACTS`, one undo step for every selected board), and in hand its tip (a choice, each tip
+  offers its wipe on the desk (one undo step for every selected board), and in hand its tip (a choice, each tip
   drawn as it lays a line) and its wipe are slots; the wipe, undo and redo are disabled with nothing to do. The React bar draws
   a choice's drawing and a lit switch, and its set gains `wipe`, `tip` and `vinyl`.
 - **AN OBJECT TRIED ON — `DeskLayerHandle.tryOn(entities, props | null)` (`/desk`)** (petition I68): objects drawn as if their
