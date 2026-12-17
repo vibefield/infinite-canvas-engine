@@ -18,10 +18,11 @@ an archetype ECS with reactivity and opt-in Loro-CRDT durable + presence layers.
 > `./desk`, `./desk/engine`, `./desk/objects` are new. The full list is the changelog's
 > `### Removed` under the 0.14.0 release.
 
-**0.27.0** puts the drawer's board in light honey teak (petition I66): its grain rough and its
-own, each ring a thin line at its own place across the ring, broken along the grain; and on either
-wood the header laid as a plank over the board, what scrolls up sliding under its edge, no seam at
-rest (`tray: { board: "teak", plank: true }`). Nothing changes for a desk that asks for neither.
+**0.28.0** lets a host stand an act's settings side by side on its bar, and try one on the object
+before it is chosen (petitions I67 and I68): a choice carries its own drawing and what it would make
+of the object, a switch in hand says it is on, and `handle.tryOn` draws objects as if their props
+read what it is handed, with nothing written. The reference objects offer their own settings as
+acts; the changelog's `### Changed` under 0.28.0 says what a caller of 0.27.0 notices.
 
 ```sh
 pnpm add @vibecook/ice react react-dom     # react/react-dom are optional peers
