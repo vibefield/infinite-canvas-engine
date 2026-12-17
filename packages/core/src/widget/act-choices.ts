@@ -6,6 +6,7 @@
  * `ops.useHeldTool(id, taken)`), and core hands it to the act's `run` only when it is one of the act's choices now and its values
  * fit its fields. A kind's choices are never drawn by ICE's own words: the host prints what the kind declares.
  */
+import { type HeldGlyph, isHeldGlyph } from "./held-tools";
 import { isSwatch } from "./swatch";
 
 /** A value a choice asks for before it acts (petition I62): a number or a short text, its value now, its bounds. */
@@ -27,6 +28,17 @@ export interface ActChoiceField {
   readonly placeholder?: string;
 }
 
+/**
+ * What an object WOULD BE under a choice (petition I67): plain data a host shows while the person only points at the choice. The desk
+ * draws the props on the object and writes nothing (the desk handle's `tryOn`, petition I68); the size is the host's to outline.
+ */
+export interface ActChoiceTries {
+  /** Props of the act's objects as the choice would set them: names the type declares, each a string, a number or a boolean. */
+  readonly props?: Readonly<Record<string, string | number | boolean>>;
+  /** The size the choice would cut the object to, world units, about its centre (a pane's device). */
+  readonly size?: { readonly w: number; readonly h: number };
+}
+
 /** One choice of an act that is a choice (petition I62): plain data — a row of the host's list. */
 export interface ActChoice {
   /** Unique within the act: what the host hands back when it is taken. */
@@ -37,12 +49,21 @@ export interface ActChoice {
   readonly hint?: string;
   /** A colour shown at the row's start (a phone's finish), CSS — the kind's own word, never parsed here. */
   readonly swatch?: string;
+  /**
+   * Its DRAWING (petition I67), as an act's own glyph is declared (`HeldGlyph`: a name of the host's set, or `{ path }`): a pane's device,
+   * a map's shape. A host that shows an act's choices side by side draws each by its swatch or its drawing, else by its label.
+   */
+  readonly glyph?: HeldGlyph;
   /** The one the object is on now: the host marks it. */
   readonly current?: boolean;
   /** Choices sharing a group are drawn together; a change of group between two choices is a rule (Turn to landscape). */
   readonly group?: string;
   /** The values this choice asks for before it acts, drawn under its row when it is taken. */
   readonly fields?: readonly ActChoiceField[];
+  /** The word on the button that takes it with its fields' values (petition I67 — "Create"); absent, the host's own. */
+  readonly verb?: string;
+  /** What the object would be under it (petition I67): shown while the person points at it, written only when it is taken. */
+  readonly tries?: ActChoiceTries;
 }
 
 /** What the host hands back when a choice is TAKEN (petition I62): its id, and the values its fields were given. */
@@ -53,6 +74,7 @@ export interface ActChoiceTaken {
 
 const MAX_CHOICES = 64;
 const MAX_FIELDS = 8;
+const MAX_TRIES = 16;
 const DEFAULT_TEXT = 2048;
 const word = (s: unknown, max: number): s is string => typeof s === "string" && s.length > 0 && s.length <= max;
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -77,6 +99,23 @@ function fieldOf(f: unknown): ActChoiceField | undefined {
   return undefined;
 }
 
+/** What a choice would make of the object, with only what is well-formed kept (petition I67), or undefined: nothing said. */
+function triesOf(t: unknown): ActChoiceTries | undefined {
+  if (typeof t !== "object" || t === null) return undefined;
+  const v = t as { readonly props?: unknown; readonly size?: unknown };
+  const props: Record<string, string | number | boolean> = {};
+  if (typeof v.props === "object" && v.props !== null && !Array.isArray(v.props)) {
+    for (const [name, value] of Object.entries(v.props).slice(0, MAX_TRIES)) {
+      if (typeof value === "string" || typeof value === "boolean" || finite(value)) props[name] = value;
+    }
+  }
+  const size = v.size as { readonly w?: unknown; readonly h?: unknown } | null | undefined;
+  const sized = typeof size === "object" && size !== null && finite(size.w) && finite(size.h) && size.w > 0 && size.h > 0 ? { w: size.w, h: size.h } : undefined;
+  const some = Object.keys(props).length > 0;
+  if (!some && sized === undefined) return undefined;
+  return { ...(some ? { props } : {}), ...(sized !== undefined ? { size: sized } : {}) };
+}
+
 /** One choice as a host may draw it, or undefined when it is not one. */
 function choiceOf(c: unknown): ActChoice | undefined {
   if (typeof c !== "object" || c === null) return undefined;
@@ -94,21 +133,26 @@ function choiceOf(c: unknown): ActChoice | undefined {
       fields.push(field);
     }
   }
+  const tries = triesOf(v.tries);
   return {
     id: v.id,
     label: v.label,
     ...(word(v.hint, 64) ? { hint: v.hint } : {}),
     ...(isSwatch(v.swatch) ? { swatch: v.swatch } : {}),
+    ...(v.glyph !== undefined && isHeldGlyph(v.glyph) ? { glyph: v.glyph } : {}),
     ...(v.current === true ? { current: true } : {}),
     ...(word(v.group, 32) ? { group: v.group } : {}),
     ...(fields !== undefined ? { fields } : {}),
+    ...(word(v.verb, 32) ? { verb: v.verb } : {}),
+    ...(tries !== undefined ? { tries } : {}),
   };
 }
 
 /**
  * An act's choices NOW, read safely (petition I62, as its state is — I49, I61): its `choices(ctx)` with only what is well-formed kept —
  * at most 64, each with an id unique among them and a label; a hint, a swatch, a group, the current mark, and fields that are fields
- * (a choice with one that is not is dropped whole: it could not be taken safely) — or undefined: none declared, nothing said, nothing
+ * (a choice with one that is not is dropped whole: it could not be taken safely); its drawing, its button's word and what the object
+ * would be under it (petition I67: each kept when it is one, else dropped alone) — or undefined: none declared, nothing said, nothing
  * well-formed, or it THREW (`threw` is told; the act stands as one op).
  */
 export function readActChoices<C>(def: { readonly choices?: (ctx: C) => readonly ActChoice[] | undefined }, ctx: C, threw?: (err: unknown) => void): readonly ActChoice[] | undefined {

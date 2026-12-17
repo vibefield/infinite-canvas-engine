@@ -2039,7 +2039,10 @@ export function createCanvasEngine(opts: CanvasEngineOpts = {}): CanvasEngine {
       // a tool its kind says is DISABLED now does nothing (petition I49): the renderer's word where there is one — it reads the
       // tool's `state` with the kind's state on its desk — else the tool's own, with no desk state
       const pose = stack.heldPose.current;
-      const state = pose?.toolState !== undefined ? pose.toolState(held, id) : readHeldToolState(tool, { world, entity: held, props: () => propsOf(held), local: undefined });
+      // …and whether the document has a step to undo or redo now (petition I67): the store's word, as `docs.undo()` would find it
+      const writableNow = session !== undefined && !session.readOnly && gateVerdict(session.versionReport()) === "ok" && !diagnosticsDirty && diagnosticSnapshot.authorityIssue === undefined;
+      const history = { undo: writableNow && session?.store.canUndo() === true, redo: writableNow && session?.store.canRedo() === true };
+      const state = pose?.toolState !== undefined ? pose.toolState(held, id) : readHeldToolState(tool, { world, entity: held, props: () => propsOf(held), local: undefined, history });
       if (state?.enabled === false) return false;
       // a choice the host took (petition I62): one of the action's choices NOW, its values within their fields — read with the kind's
       // desk state where the renderer answers (the menu state seam's word on the held object's kind), else with none
@@ -2047,7 +2050,7 @@ export function createCanvasEngine(opts: CanvasEngineOpts = {}): CanvasEngine {
       if (taken !== undefined) {
         if (tool.kind !== "action") return false;
         const local = stack.menuState.current?.local(held);
-        chosen = takenChoice(readActChoices(tool, { world, entity: held, props: () => propsOf(held), local }), taken);
+        chosen = takenChoice(readActChoices(tool, { world, entity: held, props: () => propsOf(held), local, history }), taken);
         if (chosen === undefined) return false;
       }
       if (tool.kind === "mode") {

@@ -150,7 +150,10 @@ describe("the note's world half (kinds/paper.ts paperKind)", () => {
   it("theme parses the palette's papers and pens; a palette without them gives an empty look (its pencil the selection's colour — petition I60)", () => {
     expect(look.papers.yellow).toEqual(surface("note"));
     expect(Object.keys(look.pens).sort()).toEqual(["ball", "felt", "fountain", "red"]);
-    expect(must(kind.theme)(kindPalette(PALETTE.dark), "dark")).toEqual({ papers: {}, pens: {}, highlighters: {}, pencil: rgb(PALETTE.dark.select.css) });
+    expect(must(kind.theme)(kindPalette(PALETTE.dark), "dark")).toEqual({ papers: {}, pens: {}, highlighters: {}, pencil: rgb(PALETTE.dark.select.css), choices: {} });
+    // the colours its acts' choices show (petition I67): the sheet's pen's and the words', by the host's own CSS
+    const colours = must(kind.choiceSwatches)(look, { ground: DEFAULT_GRID.mat.ground });
+    expect([colours["pen.red"], colours["ink.pen.red"]]).toEqual([PENS.red.css, PENS.red.css]);
   });
 });
 
@@ -198,7 +201,10 @@ describe("the mini mat's world half (kinds/minimat.ts minimatKind)", () => {
   it("theme parses the palette's vinyls", () => {
     expect(look.vinyls.slate).toEqual(vinyl("slate", DEFAULT_GRID.mat.ground));
     expect(look.vinyls.charcoal).toEqual(vinyl("charcoal", DEFAULT_GRID.mat.ground));
-    expect(must(kind.theme)(kindPalette(PALETTE.dark), "dark")).toEqual({ vinyls: {} });
+    expect(must(kind.theme)(kindPalette(PALETTE.dark), "dark")).toEqual({ vinyls: {}, css: {} });
+    // the colours its vinyl act's choices show (petition I67): the host's by name, the sage the mat's own ground
+    const colours = must(kind.choiceSwatches)(look, { ground: [0.2, 0.4, 0.6] });
+    expect(colours).toEqual({ "vinyl.sage": "rgb(51 102 153)", "vinyl.slate": VINYLS.slate.css, "vinyl.charcoal": VINYLS.charcoal.css });
   });
 });
 

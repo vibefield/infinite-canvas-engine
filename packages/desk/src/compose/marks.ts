@@ -24,6 +24,7 @@ import {
   GestureActive,
   GuideLine,
   type HeldGlyph,
+  isSwatch,
   LocalPointer,
   type MenuActionDef,
   type MenuActionState,
@@ -170,6 +171,18 @@ export interface MenuSlot {
   readonly pressed?: boolean;
 }
 
+/**
+ * An act's choices with the KIND's colours (petition I67 — `ObjectKind.choiceSwatches`): each choice that says no swatch of its own takes
+ * the one the kind's look names for it (`<act>.<choice>`). The very array when nothing is filled, or there is none.
+ */
+export function swatched(act: string, choices: readonly ActChoice[] | undefined, colours: Readonly<Record<string, string>>): readonly ActChoice[] | undefined {
+  if (choices === undefined || !choices.some((c) => c.swatch === undefined && isSwatch(colours[`${act}.${c.id}`]))) return choices;
+  return choices.map((c) => {
+    const css = colours[`${act}.${c.id}`];
+    return c.swatch === undefined && isSwatch(css) ? { ...c, swatch: css } : c;
+  });
+}
+
 /** A selection's kind acts as the menu's slots (K8a): every act its types all declare (core's `menuActionsFor`), as plain data. */
 export function menuSlots(
   acts: readonly MenuActionDef[],
@@ -267,6 +280,11 @@ export interface HeldSlot {
   readonly enabled?: false;
   /** The action is a CHOICE (petition I62): its choices now, plain data, taken through `ops.useHeldTool(id, taken)`. Absent: one op. */
   readonly choices?: readonly ActChoice[];
+  /**
+   * A SWITCH's state now (petition I67 — its kind's `state`, `HeldToolState.pressed`): `true` on, `false` off — present whenever the kind
+   * says it. A mode says none: the mode in hand is `HeldAnchor.active`. Absent: not a switch (or nothing said).
+   */
+  readonly pressed?: boolean;
 }
 
 /**
@@ -292,6 +310,7 @@ export function heldSlots(
       ...(swatches[t.id] !== undefined ? { swatch: swatches[t.id] as string } : {}),
       ...(now?.enabled === false ? { enabled: false as const } : {}),
       ...(choices !== undefined ? { choices } : {}),
+      ...(now?.pressed !== undefined ? { pressed: now.pressed } : {}),
     };
   });
 }

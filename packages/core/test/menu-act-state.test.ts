@@ -49,7 +49,7 @@ describe("a menu act says its state now (petition I61)", () => {
     expect(readMenuActionState(act(() => ({ label: "Unmute", glyph: "check", swatch: "#e0692a" })), ctxOf())).toEqual({ label: "Unmute", glyph: "check", swatch: "#e0692a" });
     // what is not one is dropped: an empty label, a drawing with no path, a swatch that is no word or too long a word
     expect(readMenuActionState(act(() => ({ label: "", glyph: { path: "" } as never, swatch: "" })), ctxOf())).toBeUndefined();
-    expect(readMenuActionState(act(() => ({ swatch: "x".repeat(65) })), ctxOf())).toBeUndefined();
+    expect(readMenuActionState(act(() => ({ swatch: "x".repeat(241) })), ctxOf())).toBeUndefined();
     expect(readMenuActionState(act(() => ({ swatch: 7 as never, label: "Seven" })), ctxOf())).toEqual({ label: "Seven" });
     expect(readMenuActionState(act(() => "on" as never), ctxOf())).toBeUndefined();
   });

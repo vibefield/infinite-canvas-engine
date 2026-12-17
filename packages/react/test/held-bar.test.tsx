@@ -318,6 +318,34 @@ describe("the held bar shows a tool as its kind says it is now (petition I49)", 
   });
 });
 
+// Petition I67: a held action may be a SWITCH (the clock's seconds hand), its state said as a menu act's toggle is since I60, and a choice
+// may have a drawing of its own (a marker's tip, a pane's device) where it has no colour.
+describe("the held bar shows a switch lit, and a choice by its own drawing (petition I67)", () => {
+  const WAVE = { path: "M4 12c4-6 12 6 16 0z", fill: true };
+  const slots = (lit: boolean) => [
+    { id: "lamp", label: "Lamp", kind: "action" as const, glyph: "pen", pressed: lit },
+    { id: "spin", label: "Spin", kind: "action" as const, glyph: "undo" },
+    { id: "tip", label: "Tip", kind: "action" as const, glyph: "tip", choices: [{ id: "wide", label: "Wide", glyph: WAVE, current: true }, { id: "red", label: "Red", swatch: "#e02020", glyph: WAVE }] },
+  ];
+  const heldLamp = (lit: boolean): SelectionMenuAnchor => anchorOf({ box: null, count: 0, held: { tools: slots(lit), active: "", landing: false, settled: true } });
+
+  it("a switch is `aria-pressed` on and off, a plain action none; its list draws a choice by its colour, else by its drawing", () => {
+    const source = fakeSource(anchorOf());
+    const { engine, menu, pane } = mount(source);
+    engine.ops.open(pane);
+    source.set(heldLamp(false));
+    const slot = (id: string) => menu().querySelector<HTMLButtonElement>(`[data-tool="${id}"]`);
+    expect([slot("lamp")?.getAttribute("aria-pressed"), slot("lamp")?.dataset.on]).toEqual(["false", undefined]);
+    expect(slot("spin")?.hasAttribute("aria-pressed")).toBe(false);
+    source.set(heldLamp(true));
+    expect([slot("lamp")?.getAttribute("aria-pressed"), slot("lamp")?.dataset.on]).toEqual(["true", "true"]);
+    act(() => { slot("tip")?.click(); });
+    const row = (id: string) => menu().querySelector<HTMLElement>(`[data-choices="tip"] [data-choice="${id}"]`);
+    expect(row("wide")?.querySelector("path")?.getAttribute("d")).toBe(WAVE.path);
+    expect(row("red")?.querySelector("path")).toBeNull();
+  });
+});
+
 // K8a (design-016 §5 · K-L2 — "held-tool glyphs … a plugin kind declares the same way"): the bar drew only its own set — a tool whose
 // glyph name it lacked (or a plugin's, which draws no React) was drawn SILENTLY as "ellipsis". A tool's glyph is a name of the set or
 // its OWN drawing (core's `HeldGlyph`), and a name the bar lacks is marked missing — its initial, `data-glyph-missing`, one error.

@@ -8,11 +8,12 @@
 // rect, so a resized board is drawn at its new size and its ink replays into a raster of that size; a ROOT object (D-D18:
 // `interaction.drop: "never"` — no container takes it, whatever it accepts; let go over a mini mat's face it lies there).
 // Its held tools (D3t-a — the kind's `open.tools`): the four markers and the eraser (the tool in hand), undo and redo over its
-// strokes (the document's history), the tip and the wipe on keys; the prototype's tray is the held bar (Q-o).
+// strokes (the document's history), the tip (a choice) and the wipe (petition I67 — on keys alone before); the prototype's tray is the
+// held bar (Q-o). On the desk it offers the wipe.
 
 import { p } from "@ice/core";
 import { MARKERS, StrokePrefab } from "./data";
-import { type BoardInk, type BoardObjectLook, boardKind } from "./kind";
+import { BOARD_ACTS, type BoardInk, type BoardObjectLook, boardKind } from "./kind";
 import { DESK_OBJECT, defineObject } from "@ice/desk";
 import { BOARD } from "./theme";
 import { createBoardPen } from "./board-pen";
@@ -39,6 +40,8 @@ export const Board = defineObject({
   interaction: { selectable: true, movable: true, resizable: true, snap: "both", drop: "never" },
   // it lies on the desk by what it provides (K8a — `DESK_OBJECT`, the desk canvas's one key), as a plugin kind does
   provides: [DESK_OBJECT],
+  // its act on the desk (petition I67): the wipe, which only its key in hand did before
+  menu: BOARD_ACTS,
   // its strokes and wipes are its DATA (D3t-a): the catalog stamps, gates and migrates their prefab with the board's own
   data: [StrokePrefab],
   // the whiteboard in hand (D3t-a): its PEN — the hand onto the board kind's state, each stroke ONE transaction out of the frame (D-D7-A.3)

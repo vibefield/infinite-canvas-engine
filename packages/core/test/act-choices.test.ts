@@ -4,7 +4,7 @@
 // what the act offers NOW: its id among them, and every value the one handed or the field's own, a number finite, within its bounds
 // and on its step, a text within its length. `defineWidget` refuses a `choices` that is not a function, and a held tool's on a mode.
 import { describe, expect, it } from "vitest";
-import { type ActChoice, defineWidget, readActChoices, takenChoice } from "../src";
+import { type ActChoice, createCanvasEngine, defineWidget, type HeldToolDef, p, readActChoices, readHeldToolState, takenChoice } from "../src";
 
 const of = (said: unknown) => ({ choices: () => said as readonly ActChoice[] });
 const CUSTOM: ActChoice = {
@@ -78,5 +78,64 @@ describe("an act may be a choice (petition I62)", () => {
     expect(() => defineWidget({ type: "ac:bad", menu: [{ id: "a", label: "A", run: () => {}, choices: [] as never }] })).toThrow(/`choices` is a function/);
     expect(() => defineWidget({ type: "ac:mode", object: { name: "m" }, openable: true, heldTools: [{ id: "pen", label: "Pen", kind: "mode", choices: () => [] }] })).toThrow(/on an action/);
     expect(() => defineWidget({ type: "ac:ok", object: { name: "k" }, openable: true, heldTools: [{ id: "device", label: "Device", kind: "action", run: () => {}, choices: () => [] }] })).not.toThrow();
+  });
+});
+
+// Petition I67 (VibeField's object menus: an act's settings stand side by side on the bar): a choice has its own DRAWING beside its swatch,
+// the word on the button that takes its values, and what the object would be under it; a swatch may be a gradient of a few stops; and a
+// held action that is a SWITCH says whether it is on, as a menu act's toggle has since I60. Every one optional, each kept only when it is one.
+describe("what a bar shows of a choice and a switch (petition I67)", () => {
+  it("keeps a choice's drawing, its button's word and what it tries — each when it is one, else dropped alone, the choice standing", () => {
+    const PHONE = { path: "M7 3h10v18H7Z" };
+    const WHEEL = "conic-gradient(#0a7a74, #4d54b8, #a8285c, #7a6a0c, #0a7a74)";
+    expect(readActChoices(of([
+      { id: "phone", label: "Phone", glyph: PHONE, tries: { size: { w: 402, h: 874 } } },
+      { id: "wheel", label: "By branch", swatch: WHEEL, tries: { props: { colour: "branch", depth: 3, on: true } } },
+      { id: "new", label: "New profile", verb: "Create", fields: [{ id: "name", label: "Name", kind: "text", value: "" }] },
+      { id: "named", label: "Named", glyph: "gear" },
+      // not ones: an empty drawing, a word too long, a size of nothing, props that are not plain values
+      { id: "odd", label: "Odd", glyph: { path: " " }, verb: "x".repeat(33), tries: { size: { w: 0, h: 10 }, props: { a: { b: 1 }, c: Number.NaN } } },
+      { id: "bare", label: "Bare", glyph: 7, verb: 3, tries: "now" },
+    ]), {})).toEqual([
+      { id: "phone", label: "Phone", glyph: PHONE, tries: { size: { w: 402, h: 874 } } },
+      { id: "wheel", label: "By branch", swatch: WHEEL, tries: { props: { colour: "branch", depth: 3, on: true } } },
+      { id: "new", label: "New profile", verb: "Create", fields: [{ id: "name", label: "Name", kind: "text", value: "" }] },
+      { id: "named", label: "Named", glyph: "gear" },
+      { id: "odd", label: "Odd" },
+      { id: "bare", label: "Bare" },
+    ]);
+    // what the host hands back is the id and the values alone, as before
+    expect(takenChoice([{ id: "phone", label: "Phone", glyph: PHONE, tries: { size: { w: 1, h: 1 } } }], { id: "phone" })).toEqual({ id: "phone" });
+  });
+
+  it("a held action says `pressed` when it is a switch, true or false; anything else is not kept", () => {
+    const tool = (said: unknown): HeldToolDef => ({ id: "seconds", label: "Seconds hand", kind: "action", run: () => {}, state: () => said as never });
+    const ctx = { world: undefined as never, entity: 0 as never, props: () => ({}), local: undefined };
+    expect(readHeldToolState(tool({ pressed: true }), ctx)).toEqual({ pressed: true });
+    expect(readHeldToolState(tool({ pressed: false }), ctx)).toEqual({ pressed: false });
+    expect(readHeldToolState(tool({ pressed: "yes" }), ctx)).toBeUndefined();
+    expect(readHeldToolState(tool({ pressed: true, enabled: false }), ctx)).toEqual({ enabled: false, pressed: true });
+  });
+
+  it("a held tool's `state` reads whether the document has a step to undo, and one to redo, now: an Undo that says it is disabled does nothing", () => {
+    const seen: unknown[] = [];
+    const UNDO: HeldToolDef = { id: "undo", label: "Undo", kind: "action", run: (api) => { api.undo(); }, state: (c) => { seen.push(c.history); return { enabled: c.history?.undo !== false }; } };
+    const SHEET = defineWidget({ type: "i67:sheet", object: { name: "i67" }, props: { n: p.number({ default: 0 }) }, openable: true, heldTools: [UNDO], heldTool: () => "undo" });
+    const ce = createCanvasEngine({ widgets: [SHEET] });
+    ce.docs.create();
+    try {
+      const e = ce.ops.spawnWidget("i67:sheet", { x: 0, y: 0, w: 40, h: 40, undoable: false });
+      ce.step(16);
+      ce.ops.open(e);
+      expect(ce.ops.useHeldTool("undo")).toBe(false);
+      ce.ops.setWidgetProps(e, { n: 4 });
+      ce.step(32);
+      expect(ce.ops.useHeldTool("undo")).toBe(true);
+      ce.step(48);
+      expect(ce.ops.useHeldTool("undo")).toBe(false);
+      expect(seen).toEqual([{ undo: false, redo: false }, { undo: true, redo: false }, { undo: false, redo: true }]);
+    } finally {
+      ce.dispose();
+    }
   });
 });

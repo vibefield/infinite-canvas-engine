@@ -104,6 +104,8 @@ export interface SelectionMenuChoice {
   readonly label: string;
   readonly hint?: string;
   readonly swatch?: string;
+  /** Its own drawing (petition I67): shown where it has no swatch. */
+  readonly glyph?: SelectionGlyph;
   readonly current?: boolean;
   readonly group?: string;
   readonly fields?: readonly unknown[];
@@ -122,7 +124,8 @@ export type SelectionGlyph = string | { readonly path: string; readonly fill?: b
  * set or the tool's own drawing — a plugin kind's tool draws its own; a name the bar does not draw is MARKED missing (its label's
  * initial, `data-glyph-missing`, one console error), never drawn as another glyph. `enabled: false` (petition I49 — the kind's word
  * on its tool NOW: ‹ back with no history): shown dim and `aria-disabled`, its press doing nothing (and `ops.useHeldTool` refuses it
- * — its keys too); `label` and `glyph` are already what the kind says now (↻ reload → ✕ stop).
+ * — its keys too); `label` and `glyph` are already what the kind says now (↻ reload → ✕ stop). `pressed` (petition I67): the action is a
+ * switch, shown pressed — on or off (`aria-pressed`, on in cream).
  */
 export interface SelectionMenuTool {
   readonly id: string;
@@ -134,6 +137,8 @@ export interface SelectionMenuTool {
   readonly enabled?: false;
   /** An action that is a CHOICE (petition I62): pressed, it lists these; taking one uses the tool with it. */
   readonly choices?: readonly SelectionMenuChoice[];
+  /** A SWITCH's state (petition I67): on or off; absent, not one. */
+  readonly pressed?: boolean;
 }
 
 /** The anchor's source — the desk handle's `selection` (anchor + a subscription that fires when it moves). */
@@ -235,6 +240,11 @@ export const SELECTION_GLYPHS: Readonly<Record<string, ReactNode>> = {
   strike: stroke(<path d="M5 12h14M16 7.5C15.3 6 13.8 5 12 5c-2.2 0-4 1.3-4 3.1 0 1.3.9 2.3 2.4 2.9M8 16.5c.7 1.5 2.2 2.5 4 2.5 2.2 0 4-1.3 4-3.1 0-.7-.3-1.4-.8-1.9" />),
   underline: stroke(<path d="M7.5 4.5v6a4.5 4.5 0 0 0 9 0v-6M5.5 20h13" />),
   "clear-marks": stroke(<path d="M4.5 5h11M10 5v14M14.5 14.5l5 5M19.5 14.5l-5 5" />),
+  // the reference objects' acts (petition I67): the whiteboard's wipe and its marker's tip, the mini mat's vinyl (a sample, two strokes of
+  // its grain)
+  wipe: stroke(<path d="M20.5 11.5V7A2.5 2.5 0 0 0 18 4.5H6A2.5 2.5 0 0 0 3.5 7v8A2.5 2.5 0 0 0 6 17.5h6.5M16 15.5l5 5M21 15.5l-5 5" />),
+  tip: stroke(<path d="M4 18c3-6 5-9 8-9s1 6 4 6 3-3 4-6" />),
+  vinyl: stroke(<path d="M6.5 5h11A1.5 1.5 0 0 1 19 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5v-11A1.5 1.5 0 0 1 6.5 5ZM5 13l8-8M11 19l8-8" />),
 };
 function Glyph({ glyph, size = 16 }: { readonly glyph: string | ReactNode; readonly size?: number }): ReactElement {
   const body = typeof glyph === "string" ? SELECTION_GLYPHS[glyph] : glyph;
@@ -255,10 +265,10 @@ function actGlyph(k: SelectionMenuAct): ReactNode {
   return toolGlyph({ id: k.id, label: k.label, ...(k.glyph !== undefined ? { glyph: k.glyph } : {}) }).node;
 }
 
-/** A words choice as its cell draws it (petition I60, over I62's choice): its swatch as a dot in the kind's colour, else its initial. */
+/** A words choice as its cell draws it (petition I60, over I62's choice): its swatch as a dot in the kind's colour, its own drawing (I67), else its initial. */
 function choiceFace(c: SelectionMenuChoice): ReactNode {
   if (c.swatch !== undefined) return <i data-swatch={c.swatch} style={{ background: c.swatch }} />;
-  return <Glyph glyph={toolGlyph({ id: c.id, label: c.label }).node} />;
+  return <Glyph glyph={toolGlyph({ id: c.id, label: c.label, ...(c.glyph !== undefined ? { glyph: c.glyph } : {}) }).node} />;
 }
 
 /** An act as the bar draws it: the app's or ICE's — or a kind's (its slot kept: petition I60's toggle). */
@@ -349,7 +359,7 @@ const shownOf = (a: SelectionMenuAnchor): Shown => {
   // flying home the bar steps aside as for a gesture — and comes back 200 ms after the landing
   const landing = a.held?.landing === true;
   // (I49: a slot is drawn again when its kind says another state of it — disabled, another label, another glyph)
-  const tools = held ? (a.held?.tools ?? []).map((t) => `${t.id}:${t.kind ?? ""}:${t.swatch ?? ""}:${t.enabled === false ? "off" : ""}:${choicesKey(t.choices)}:${t.label}:${typeof t.glyph === "object" ? `${t.glyph.path}${t.glyph.fill === true ? "#" : ""}` : (t.glyph ?? "")}`).join("|") : "";
+  const tools = held ? (a.held?.tools ?? []).map((t) => `${t.id}:${t.kind ?? ""}:${t.swatch ?? ""}:${t.enabled === false ? "off" : ""}:${choicesKey(t.choices)}:${t.label}:${glyphKey(t.glyph)}:${t.pressed === undefined ? "" : String(t.pressed)}`).join("|") : "";
   // (I61: an act is drawn again when its kind says another state of it — disabled, another label, another glyph, a swatch)
   // (I60: …and a toggle's pressed)
   const menu = (a.menu ?? []).map(actKey).join("|");
@@ -362,13 +372,15 @@ const shownOf = (a: SelectionMenuAnchor): Shown => {
     gesturing: a.gesturing || (a.editing === true && wordsRow === undefined) || landing, held, tools, active: held ? (a.held?.active ?? "") : "", menu, row, words,
   };
 };
+/** A glyph's key: its name, or its drawing. */
+const glyphKey = (g: SelectionGlyph | undefined): string => (typeof g === "object" ? `${g.path}${g.fill === true ? "#" : ""}` : (g ?? ""));
 /** A kind's act's key (I61, I62; I60's pressed and keys): drawn again when what it shows moves. */
 function actKey(m: SelectionMenuAct): string {
-  return `${m.id}:${m.label}:${m.swatch ?? ""}:${m.enabled === false ? "off" : ""}:${typeof m.glyph === "object" ? `${m.glyph.path}${m.glyph.fill === true ? "#" : ""}` : (m.glyph ?? "")}:${choicesKey(m.choices)}:${m.pressed === undefined ? "" : String(m.pressed)}:${m.keys ?? ""}`;
+  return `${m.id}:${m.label}:${m.swatch ?? ""}:${m.enabled === false ? "off" : ""}:${glyphKey(m.glyph)}:${choicesKey(m.choices)}:${m.pressed === undefined ? "" : String(m.pressed)}:${m.keys ?? ""}`;
 }
-/** A list's key (I62): each choice's id, label, hint, swatch, group and mark, so a list is drawn again when what it says changes. */
+/** A list's key (I62): each choice's id, label, hint, swatch, drawing (I67), group and mark, so a list is drawn again when what it says changes. */
 function choicesKey(choices: readonly SelectionMenuChoice[] | undefined): string {
-  return (choices ?? []).map((c) => `${c.id}=${c.label}/${c.hint ?? ""}/${c.swatch ?? ""}/${c.group ?? ""}/${c.current === true ? "*" : ""}`).join(",");
+  return (choices ?? []).map((c) => `${c.id}=${c.label}/${c.hint ?? ""}/${c.swatch ?? ""}/${glyphKey(c.glyph)}/${c.group ?? ""}/${c.current === true ? "*" : ""}`).join(",");
 }
 const sameShown = (a: Shown, b: Shown): boolean => a.count === b.count && a.locked === b.locked && a.visible === b.visible && a.gesturing === b.gesturing && a.held === b.held && a.tools === b.tools && a.active === b.active && a.menu === b.menu && a.row === b.row && a.words === b.words;
 /** The one element's transitions: the opacity's, and — while the bar travels between the selection and the foot (M1), over `travelMs` — the transform's. */
@@ -513,14 +525,15 @@ export function SelectionMenu({ source, actions, engine: given }: SelectionMenuP
         </button>
       );
     }
-    const on = t.kind === "mode" && t.id === shown.active;
+    // the mode in hand, or a switch its kind says is on (I67)
+    const on = t.kind === "mode" ? t.id === shown.active : t.pressed === true;
     // I49: a tool its kind says is DISABLED now — dim, `aria-disabled`, its press doing nothing (it keeps its place and the focus:
     // the next anchor may say it is live again)
     const off = t.enabled === false;
     return (
       <button
         key={t.id} type="button" className={`${t.swatch !== undefined ? "ice-sm-ink" : "ice-sm-btn"}${off ? " is-dim" : ""}`} data-tool={t.id} data-kind={t.kind} data-glyph-missing={g.missing}
-        data-on={on ? "true" : undefined} aria-pressed={t.kind === "mode" ? on : undefined} aria-disabled={off ? "true" : undefined} aria-label={t.label} title={tip}
+        data-on={on ? "true" : undefined} aria-pressed={t.kind === "mode" || t.pressed !== undefined ? on : undefined} aria-disabled={off ? "true" : undefined} aria-label={t.label} title={tip}
         onClick={off ? undefined : () => { setOpen(false); if (t.choices !== undefined) setChoosing({ of: "tool", id: t.id }); else engine.ops.useHeldTool(t.id); }}
       >
         {t.swatch !== undefined ? <i style={{ background: t.swatch }} /> : glyph}
@@ -630,7 +643,7 @@ export function SelectionMenu({ source, actions, engine: given }: SelectionMenuP
           <div className="ice-sm-sheet" role="menu" aria-label={of?.label} data-choices={choosing.id} style={below || shown.held ? { top: "calc(100% + 6px)" } : { bottom: "calc(100% + 6px)" }}>
             {list.map((c, i) => (
               <button key={c.id} type="button" role="menuitemradio" aria-checked={c.current === true} className="ice-sm-item" data-choice={c.id} data-group-start={i > 0 && list[i - 1]?.group !== c.group ? "true" : undefined} onClick={() => { take(c); }}>
-                <span>{c.current === true ? "✓ " : ""}{c.swatch !== undefined ? <i style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, marginRight: 6, background: c.swatch }} /> : null}{c.label}</span>
+                <span>{c.current === true ? "✓ " : ""}{c.swatch !== undefined ? <i style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, marginRight: 6, background: c.swatch }} /> : c.glyph !== undefined ? <i style={{ display: "inline-block", marginRight: 6, verticalAlign: "-3px" }}>{choiceFace(c)}</i> : null}{c.label}</span>
                 {c.hint !== undefined ? <kbd>{c.hint}</kbd> : null}
               </button>
             ))}

@@ -304,7 +304,8 @@ export {
 // design-015 §8 (D3t-a): the held bar's tools — a mode (`HeldTool`, the tool in hand) or an action (an op), with its keys
 export { type HeldGlyph, type HeldToolApi, type HeldToolDef, type HeldToolState, type HeldToolStateContext, isHeldGlyph, type KeyChord, keyMatches, matchHeldTool, readHeldToolState } from "./widget/held-tools";
 // petition I62: an act (a menu act, a held tool's action) may be a CHOICE — its choices now, and the one a host took, held to them
-export { type ActChoice, type ActChoiceField, type ActChoiceTaken, readActChoices, takenChoice } from "./widget/act-choices";
+export { isSwatch } from "./widget/swatch";
+export { type ActChoice, type ActChoiceField, type ActChoiceTaken, type ActChoiceTries, readActChoices, takenChoice } from "./widget/act-choices";
 // petition I61: an act's state now — disabled, its glyph, its label, a swatch — and the seam core reads the desk's state through
 export {
   type MenuActionApi,

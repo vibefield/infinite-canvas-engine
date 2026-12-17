@@ -345,6 +345,12 @@ export interface DeskBuilder {
   pinFlux(e: Entity, targets: FluxPin | undefined): void;
   /** Every flux pin lifted. */
   clearFlux(): void;
+  /**
+   * TRY ON (petition I68): draw `entities` as if their props read `props` — those names alone, over the world's own facts, until the next
+   * call; `undefined` (or no entity) takes it off. Flux, never a world fact: nothing is written, no peer sees it, no act or menu reads it.
+   * A name its type does not declare, and a value of another kind than the prop's own, is passed over. Dirties the builder.
+   */
+  tryOn(entities: readonly Entity[], props: Readonly<Record<string, unknown>> | undefined): void;
   /** The widest `reach` among the desk's kinds, world units — the pick source's pad. */
   reach(): number;
   /** The selection menu's anchor as of the last build: the marks' box around the selection on screen, whether a gesture is on (D4a). */
@@ -599,6 +605,8 @@ export function createDeskBuilder(world: World, opts: DeskBuilderOptions): DeskB
   const pins = new Map<Entity, FluxPin>();
   /** The hosts' pinned assets by entity (a committed raster) — outside the state, so a pin outlives a state the builder has not made yet. */
   const assets = new Map<Entity, unknown>();
+  /** What the objects are tried on in (petition I68): by entity, the props drawn over its own — outside the state, as the assets are. */
+  const tried = new Map<Entity, Readonly<Record<string, unknown>>>();
   /** Each parent's children in sibling order, cached against the parent's order stamp (strata's per-parent `orderStamp`). */
   const kids = new Map<Entity, { stamp: number; list: Entity[] }>();
   const wakes = Object.fromEntries(WAKE_REASONS.map((r) => [r, 0])) as Record<DeskWakeReason, number>;
@@ -731,6 +739,9 @@ export function createDeskBuilder(world: World, opts: DeskBuilderOptions): DeskB
       const v = world.get(e, g.component) as Record<string, unknown> | undefined;
       if (v !== undefined) for (const name of Object.keys(g.fields)) props[name] = v[name];
     }
+    // what it is tried on in (petition I68): drawn over its facts, name for name, each a value of its prop's own kind
+    const on = tried.get(e);
+    if (on !== undefined) for (const [name, value] of Object.entries(on)) if (Object.hasOwn(props, name) && typeof value === typeof props[name]) props[name] = value;
     st.props = props;
     st.selected = world.hasTag(e, Selected);
     const grabbed = world.has(e, Grab);
@@ -1566,6 +1577,7 @@ export function createDeskBuilder(world: World, opts: DeskBuilderOptions): DeskB
           states.delete(e);
           pins.delete(e);
           assets.delete(e);
+          tried.delete(e);
           wakes.removed += 1;
           any = true;
           deskDirt = true;
@@ -1604,6 +1616,17 @@ export function createDeskBuilder(world: World, opts: DeskBuilderOptions): DeskB
       if (pins.size === 0) return;
       for (const e of pins.keys()) { const st = states.get(e); if (st !== undefined) st.stale = true; }
       pins.clear();
+      woke = true;
+      wakes.world += 1;
+    },
+    tryOn(entities, props) {
+      const next = props === undefined ? [] : entities;
+      if (tried.size === 0 && next.length === 0) return;
+      const moved = new Set<Entity>([...tried.keys(), ...next]);
+      tried.clear();
+      if (props !== undefined) for (const e of next) tried.set(e, props);
+      // the facts are read again at the next build, the tried ones laid over them (or off)
+      for (const e of moved) { const st = states.get(e); if (st !== undefined) { st.dirty = true; dirtyStates.add(e); } }
       woke = true;
       wakes.world += 1;
     },
@@ -1655,6 +1678,7 @@ export function createDeskBuilder(world: World, opts: DeskBuilderOptions): DeskB
       ghosts.clear();
       pins.clear();
       assets.clear();
+      tried.clear();
       kids.clear();
     },
   };

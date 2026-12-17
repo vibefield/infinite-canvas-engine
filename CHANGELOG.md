@@ -6,6 +6,37 @@ All notable changes to ICE are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+<!-- petitions I67 and I68 — what a bar shows of an act, and an object tried on (2026-12-16; VibeField) -->
+- **A CHOICE'S DRAWING, ITS BUTTON'S WORD, AND WHAT IT WOULD MAKE OF THE OBJECT — `ActChoice.glyph`, `.verb`, `.tries`
+  (`@vibecook/ice`)** (petition I67 — VibeField stands an act's settings side by side on its selection bar). `glyph`: a
+  `HeldGlyph`, beside the choice's `swatch`; `verb`: the word on the button that takes it with its fields' values ("Create");
+  `tries` (`ActChoiceTries`): the props the object would have (plain values by name) and the size it would be cut to. Each is
+  kept when it is one, else dropped alone, the choice standing. A `swatch` is what a host paints a dot with: a CSS colour or a
+  gradient of a few stops, at most 240 characters (64 before); `isSwatch` is exported.
+- **A SWITCH IN HAND — `HeldToolState.pressed`, on `HeldSlot.pressed`** (petition I67): a held action that is on or off says so,
+  as a menu act's toggle has since I60. And a held tool's `state` reads the document's `history` (`{ undo, redo }`), so an Undo
+  with nothing to undo says it is disabled.
+- **A KIND'S COLOURS ON ITS ACTS' CHOICES — `ObjectKind.choiceSwatches(look, { ground })` (`/desk`)** (petition I67): CSS by
+  `<act>.<choice>`, off the kind's look; the desk fills a choice's `swatch` from it where the act says none. One that throws is
+  said once, never a strike.
+- **THE REFERENCE OBJECTS' OWN SETTINGS AS ACTS (`/desk/objects`, `/desk/kit`)** (petition I67). The note offers its own pen on
+  the selection (`sheetPenAct()` — the kit's, for any object with a pen prop; `SHEET_PEN_ACT`, `inkChoiceColours`). The mini
+  mat's vinyl is a choice of the three, taken for every selected mat in one undo step; its key still steps it. The whiteboard
+  offers its wipe on the desk (`BOARD_ACTS`, one undo step for every selected board), and in hand its tip (a choice, each tip
+  drawn as it lays a line) and its wipe are slots; the wipe, undo and redo are disabled with nothing to do. The React bar draws
+  a choice's drawing and a lit switch, and its set gains `wipe`, `tip` and `vinyl`.
+- **AN OBJECT TRIED ON — `DeskLayerHandle.tryOn(entities, props | null)` (`/desk`)** (petition I68): objects drawn as if their
+  props read `props`, on the desk and in hand, until the next call; `null` takes it off. Drawing alone: no write, no undo step,
+  nothing a peer sees, no menu's read moved.
+
+### Changed
+
+- The whiteboard's tools in hand stand in the order markers, eraser, tip, wipe, undo, redo (undo and redo came before the two
+  that were on keys alone). The mini mat's act is labelled "Vinyl" and draws by the name `vinyl` (it was "Change the vinyl", a
+  drawing of its own).
+
 ## [0.27.0] — 2026-12-16
 
 **The pegboard in teak, its header a plank (petition I66), released on `latest`.** A second wood for the drawer's board,
